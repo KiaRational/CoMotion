@@ -31,6 +31,8 @@ class HandoverDataset(Dataset):
         self.grasp, self.h_on, self.release, self.seq = z["grasp"], z["h_on"], z["release"], z["seq"]
         o = np.load(root / "objects.npz")
         self.obj_pc = np.concatenate([o["points"], o["normals"]], -1).astype(np.float32)
+        self.obj_bps = o["bps"].astype(np.float32) if "bps" in o else None
+        self.obj_radius = o["radius"].astype(np.float32) if "radius" in o else None
         n = np.load(root / "norm.npz"); self.mean, self.std = n["mean"], n["std"]
         self.meta = json.load(open(root / "meta.json"))
         self.L, self.reverse, self.train, self.normalise = L, reverse, train, normalise
@@ -67,6 +69,8 @@ class HandoverDataset(Dataset):
         return {"x": torch.from_numpy(out), "mask": torch.from_numpy(mask), "phase": torch.from_numpy(phase),
                 "direction": torch.tensor(rev, dtype=torch.long), "side": torch.tensor(int(self.side[i])),
                 "obj_id": torch.tensor(int(self.obj_id[i])), "obj_points": torch.from_numpy(self.obj_pc[self.obj_id[i]]),
+                **({"obj_bps": torch.from_numpy(self.obj_bps[self.obj_id[i]]),
+                    "obj_radius": torch.tensor(self.obj_radius[self.obj_id[i]])} if self.obj_bps is not None else {}),
                 "betas": torch.from_numpy(self.betas[i]), "seq": str(self.seq[i]), "start": s}
 
     def denormalise(self, x):

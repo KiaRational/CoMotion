@@ -43,6 +43,6 @@ for i in np.linspace(0, len(meta) - 1, n).astype(int):
     e_j = np.abs(toW(f[:, 99:162].reshape(T, 21, 3))[:, 0] - toW(f[:, 0:3])).max() * 1000
     errs.append((e_h, e_r, e_o, e_or, e_j))
     print(f"{m['seq']:36s} hand verts {e_h:.3f} mm | robot pos/rot {e_r:.3f} | object pos {e_o:.3f} mm rot {e_or:.1e} | root==joint0 {e_j:.3f} mm "
-          f"| contact frac h {f[:, 202].mean():.2f} r {f[:, 203].mean():.2f}")
+          f"| contact frac h {f[:, -2].mean():.2f} r {f[:, -1].mean():.2f}")
 e = np.array(errs).max(0)
 print("MAX errors:", e.round(4), "-> PASS" if e[0] < 1 and e[2] < 1 and e[1] < 1 else "-> FAIL")
