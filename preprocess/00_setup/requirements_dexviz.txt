@@ -1,0 +1,15 @@
+# Main environment ("dexviz") used by every CPU stage: inspection, viewer, refinement, audit, dataset build.
+# Python 3.12.4 (module python/3.12.4, StdEnv/2023). On Alliance clusters install with pip --no-index from the wheelhouse.
+torch==2.4.1
+pytorch3d==0.7.8
+open3d==0.19.0
+trimesh==4.7.1
+numpy
+scipy
+pyyaml
+rtree
+pytorch_kinematics==0.10.0
+urdf_parser_py==0.0.4
+transforms3d==0.4.2
+# MANO layer used throughout (mano.load(..., num_pca_comps=45, flat_hand_mean=True)):
+mano @ git+https://github.com/otaheri/MANO@5869ab059c1bf31cc724f57eaf93e041135e8960

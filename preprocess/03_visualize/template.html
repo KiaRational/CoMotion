@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DexH2R 4D viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f4f4f2; font: 13px/1.4 system-ui, sans-serif; color: #222; overflow: hidden; }
+  #view { position: absolute; inset: 0 0 170px 0; }
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; height: 170px; background: #fff; border-top: 1px solid #ddd;
+           display: grid; grid-template-rows: auto 1fr; }
+  #controls { display: flex; gap: 12px; align-items: center; padding: 6px 12px; flex-wrap: wrap; }
+  #controls input[type=range] { flex: 1; min-width: 200px; }
+  #chart { width: 100%; height: 100%; display: block; }
+  #info { position: absolute; top: 10px; left: 12px; background: rgba(255,255,255,.92); padding: 8px 12px;
+          border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.12); max-width: 420px; }
+  #phase { font-weight: 600; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  button { padding: 3px 10px; }
+  label { white-space: nowrap; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="info">
+  <div><b id="title"></b></div>
+  <div><span class="sw" style="background:#e8915a"></span>human (MANO)
+       <span class="sw" style="background:#6f8fb8"></span>robot (ShadowHand)
+       <span class="sw" style="background:#5aa36b"></span>object</div>
+  <div id="frameinfo"></div>
+  <div id="phase"></div>
+</div>
+<div id="panel">
+  <div id="controls">
+    <button id="play">Pause</button>
+    <input id="slider" type="range" min="0" value="0" step="1">
+    <label>speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select>×</label>
+    <label><input id="rev" type="checkbox"> reversed (synthetic R→H)</label>
+    <label id="refwrap" style="display:none"><b>track</b> <select id="variant"></select></label>
+    <label><input id="trails" type="checkbox" checked> trails</label>
+    <label><input id="showH" type="checkbox" checked> human</label>
+    <label><input id="showR" type="checkbox" checked> robot</label>
+  </div>
+  <canvas id="chart"></canvas>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const D = /*__DATA__*/null;
+const f32 = s => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new Float32Array(b.buffer); };
+const u32 = s => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new Uint32Array(b.buffer); };
+const T = D.T, C = new THREE.Vector3(...D.center);
+
+// ---------- scene ----------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f4f2);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 50);
+camera.up.set(0, 0, 1);                                  // dataset world frame is z-up
+camera.position.copy(C).add(new THREE.Vector3(0.9, -0.9, 0.6));
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(C);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(2, -1, 4); scene.add(sun);
+const grid = new THREE.GridHelper(2, 20, 0xbbbbbb, 0xdddddd);
+grid.rotation.x = Math.PI / 2; grid.position.set(C.x, C.y, C.z - 0.4); scene.add(grid);
+const axes = new THREE.AxesHelper(0.15); axes.position.copy(grid.position); scene.add(axes);
+
+const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
+
+// robot: rigid links, per-frame matrices
+const robot = new THREE.Group(); scene.add(robot);
+const L = D.links.length, linkMats = f32(D.linkMats);
+const linkMeshes = D.links.map(l => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(f32(l.v), 3));
+  g.setIndex(new THREE.BufferAttribute(u32(l.f), 1)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat(0x6f8fb8)); m.matrixAutoUpdate = false; robot.add(m); return m;
+});
+
+// human: per-frame vertices
+// tracks: raw data first, then any alternatives (our optimisation, GeneOH-Diffusion, ...)
+const SRC = [{ name: 'raw (original data)', manoV: f32(D.manoV), objPose: f32(D.objPose), wrist: f32(D.wrist), dH: D.dH, dR: D.dR }];
+for (const v of (D.variants || []))
+  SRC.push({ name: v.name, manoV: f32(v.manoV), objPose: f32(v.objPose), wrist: f32(v.wrist), dH: v.dH, dR: v.dR });
+let S = SRC[0];
+const NV = D.nManoV;
+const hg = new THREE.BufferGeometry();
+const hpos = new THREE.BufferAttribute(new Float32Array(NV * 3), 3);
+hg.setAttribute('position', hpos); hg.setIndex(new THREE.BufferAttribute(u32(D.manoF), 1));
+const human = new THREE.Mesh(hg, mat(0xe8915a)); human.frustumCulled = false; scene.add(human);
+
+// object: static mesh + per-frame pose
+const og = new THREE.BufferGeometry();
+og.setAttribute('position', new THREE.BufferAttribute(f32(D.objV), 3));
+og.setIndex(new THREE.BufferAttribute(u32(D.objF), 1)); og.computeVertexNormals();
+const object = new THREE.Mesh(og, mat(0x5aa36b)); object.matrixAutoUpdate = false; scene.add(object);
+
+// trails (full trajectories, faint) + markers
+function trail(arr, stride, off, color) {
+  const pts = []; for (let i = 0; i < T; i++) pts.push(arr[i * stride + off], arr[i * stride + off + 1], arr[i * stride + off + 2]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }));
+}
+const trails = new THREE.Group(); scene.add(trails);
+function buildTrails() {
+  trails.clear();
+  trails.add(trail(S.wrist, 3, 0, 0xc0602a), trail(f32(D.palm), 3, 0, 0x3a5f90), trail(S.objPose, 16, 12, 0x2e7d43));
+}
+buildTrails();
+
+// ---------- state ----------
+const slider = document.getElementById('slider'); slider.max = T - 1;
+let t = 0, playing = true, last = performance.now();
+const rev = document.getElementById('rev');
+// event frames in source time; reversed view maps source frame s -> T-1-s
+let contactH, contactR;
+function setContacts() { contactH = S.dH.map(d => d < D.hc); contactR = S.dR.map(d => d < D.rc); }
+setContacts();
+function phase(s) {
+  const h = contactH[s], r = contactR[s], R = rev.checked;
+  const giver = R ? 'robot' : 'human', recv = R ? 'human' : 'robot';
+  if (h && r) return ['co-holding (transfer)', '#7a4fbf'];
+  if (h) return [R ? 'receiver (human) holding' : 'giver (human) holding', '#c0602a'];
+  if (r) return [R ? 'giver (robot) holding' : 'receiver (robot) holding', '#3a5f90'];
+  return ['no contact (object unsupported?)', '#b00020'];
+}
+
+function setFrame(k) {
+  const s = rev.checked ? T - 1 - k : k;            // source frame
+  for (let l = 0; l < L; l++) linkMeshes[l].matrix.fromArray(linkMats, (s * L + l) * 16);
+  hpos.array.set(S.manoV.subarray(s * NV * 3, (s + 1) * NV * 3)); hpos.needsUpdate = true; hg.computeVertexNormals();
+  object.matrix.fromArray(S.objPose, s * 16);
+  slider.value = k;
+  const [p, c] = phase(s);
+  document.getElementById('frameinfo').textContent =
+    `frame ${k}/${T - 1}  (t = ${(k / D.fps).toFixed(2)} s, ${D.fps} fps)  source frame ${s}  |  ` +
+    `human ${fmtD(S.dH[s])}, robot ${fmtD(S.dR[s])}`;
+  const ph = document.getElementById('phase'); ph.textContent = p; ph.style.color = c;
+  drawChart(k);
+}
+
+// ---------- distance chart ----------
+const cv = document.getElementById('chart'), cx = cv.getContext('2d');
+function drawChart(k) {
+  const w = cv.clientWidth, h = cv.clientHeight; cv.width = w * devicePixelRatio; cv.height = h * devicePixelRatio;
+  cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); cx.clearRect(0, 0, w, h);
+  const padL = 44, padR = 12, padT = 8, padB = 22, maxD = 0.3, minD = -0.04;
+  const X = i => padL + (w - padL - padR) * i / (T - 1);
+  const Y = d => padT + (h - padT - padB) * (maxD - Math.max(minD, Math.min(d, maxD))) / (maxD - minD);
+  const src = i => rev.checked ? T - 1 - i : i;
+  // contact shading
+  for (let i = 0; i < T; i++) { const s = src(i), hh = contactH[s], rr = contactR[s];
+    cx.fillStyle = hh && rr ? 'rgba(122,79,191,.16)' : hh ? 'rgba(192,96,42,.08)' : rr ? 'rgba(58,95,144,.08)' : 'rgba(176,0,32,.12)';
+    cx.fillRect(X(i) - (w - padL - padR) / (2 * (T - 1)), padT, (w - padL - padR) / (T - 1) + 0.5, h - padT - padB); }
+  cx.strokeStyle = '#999'; cx.lineWidth = 1; cx.font = '11px system-ui'; cx.fillStyle = '#555';
+  cx.fillStyle = 'rgba(176,0,32,.10)'; cx.fillRect(padL, Y(0), w - padL - padR, Y(minD) - Y(0));  // penetration band
+  for (const d of [-0.04, -0.02, 0, 0.1, 0.2, 0.3]) { cx.beginPath(); cx.moveTo(padL, Y(d)); cx.lineTo(w - padR, Y(d)); cx.globalAlpha = .25; cx.stroke(); cx.globalAlpha = 1;
+    cx.fillText(`${d * 100} cm`, 4, Y(d) + 4); }
+  const line = (arr, col) => { cx.strokeStyle = col; cx.lineWidth = 2; cx.beginPath();
+    for (let i = 0; i < T; i++) { const y = Y(arr[src(i)]); i ? cx.lineTo(X(i), y) : cx.moveTo(X(i), y); } cx.stroke(); };
+  line(S.dH, '#c0602a'); line(S.dR, '#3a5f90');
+  const g = rev.checked ? T - 1 - D.grasp : D.grasp;
+  cx.strokeStyle = '#333'; cx.setLineDash([4, 3]); cx.beginPath(); cx.moveTo(X(g), padT); cx.lineTo(X(g), h - padB); cx.stroke(); cx.setLineDash([]);
+  cx.fillStyle = '#333'; cx.fillText(rev.checked ? 'annotated grasp (reversed)' : 'annotated robot grasp', X(g) + 4, padT + 10);
+  cx.strokeStyle = '#000'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X(k), padT); cx.lineTo(X(k), h - padB); cx.stroke();
+  cx.fillStyle = '#555'; cx.fillText('signed distance to object (below 0 = penetration, red band) — human orange, robot blue; column shading: who touches', padL, h - 6);
+}
+
+// ---------- UI ----------
+const fmtD = d => d < 0 ? `penetrating ${(-d * 1000).toFixed(1)} mm` : `${(d * 100).toFixed(1)} cm away`;
+if (SRC.length > 1) {
+  const sel = document.getElementById('variant');
+  SRC.forEach((v, i) => sel.add(new Option(v.name, i)));
+  document.getElementById('refwrap').style.display = '';
+  sel.onchange = () => { S = SRC[+sel.value]; setContacts(); buildTrails(); setFrame(Math.round(t)); };
+}
+document.getElementById('title').textContent = `${D.name}  (${D.side} human hand, ${T} frames)`;
+document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; };
+slider.oninput = () => { playing = false; document.getElementById('play').textContent = 'Play'; t = +slider.value; setFrame(t); };
+rev.onchange = () => { t = T - 1 - Math.round(t); setFrame(Math.round(t)); };
+document.getElementById('trails').onchange = e => trails.visible = e.target.checked;
+document.getElementById('showH').onchange = e => human.visible = e.target.checked;
+document.getElementById('showR').onchange = e => robot.visible = e.target.checked;
+addEventListener('keydown', e => { if (e.code === 'Space') document.getElementById('play').click();
+  if (e.code === 'ArrowRight') { t = Math.min(T - 1, Math.round(t) + 1); setFrame(t); }
+  if (e.code === 'ArrowLeft') { t = Math.max(0, Math.round(t) - 1); setFrame(t); } });
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); drawChart(Math.round(t)); }
+addEventListener('resize', resize); resize();
+setFrame(0);
+renderer.setAnimationLoop(now => {
+  if (playing) { const prev = Math.floor(t); t += (now - last) / 1000 * D.fps * +document.getElementById('speed').value;
+    if (t >= T) t = 0; if (Math.floor(t) !== prev) setFrame(Math.floor(t)); }
+  last = now; controls.update(); renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

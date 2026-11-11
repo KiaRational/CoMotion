@@ -1,0 +1,14 @@
+# data, outputs and environments live in $PCGML_ROOT, never in git
+data/
+logs/
+viz_out/
+*.npz
+*.npy
+*.pt
+*.pkl
+*.obj
+*.html
+!preprocess/03_visualize/template.html
+__pycache__/
+*.pyc
+.venv/
