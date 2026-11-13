@@ -87,9 +87,10 @@ const linkMeshes = D.links.map(l => {
 
 // human: per-frame vertices
 // tracks: raw data first, then any alternatives (our optimisation, GeneOH-Diffusion, ...)
-const SRC = [{ name: 'raw (original data)', manoV: f32(D.manoV), objPose: f32(D.objPose), wrist: f32(D.wrist), dH: D.dH, dR: D.dR }];
+const SRC = [{ name: D.baseName || 'raw (original data)', manoV: f32(D.manoV), objPose: f32(D.objPose), wrist: f32(D.wrist), dH: D.dH, dR: D.dR, linkMats: linkMats, palm: f32(D.palm) }];
 for (const v of (D.variants || []))
-  SRC.push({ name: v.name, manoV: f32(v.manoV), objPose: f32(v.objPose), wrist: f32(v.wrist), dH: v.dH, dR: v.dR });
+  SRC.push({ name: v.name, manoV: f32(v.manoV), objPose: f32(v.objPose), wrist: f32(v.wrist), dH: v.dH, dR: v.dR,
+             linkMats: v.linkMats ? f32(v.linkMats) : linkMats, palm: v.palm ? f32(v.palm) : f32(D.palm) });  // robot optional per track
 let S = SRC[0];
 const NV = D.nManoV;
 const hg = new THREE.BufferGeometry();
@@ -112,7 +113,7 @@ function trail(arr, stride, off, color) {
 const trails = new THREE.Group(); scene.add(trails);
 function buildTrails() {
   trails.clear();
-  trails.add(trail(S.wrist, 3, 0, 0xc0602a), trail(f32(D.palm), 3, 0, 0x3a5f90), trail(S.objPose, 16, 12, 0x2e7d43));
+  trails.add(trail(S.wrist, 3, 0, 0xc0602a), trail(S.palm, 3, 0, 0x3a5f90), trail(S.objPose, 16, 12, 0x2e7d43));
 }
 buildTrails();
 
@@ -135,7 +136,7 @@ function phase(s) {
 
 function setFrame(k) {
   const s = rev.checked ? T - 1 - k : k;            // source frame
-  for (let l = 0; l < L; l++) linkMeshes[l].matrix.fromArray(linkMats, (s * L + l) * 16);
+  for (let l = 0; l < L; l++) linkMeshes[l].matrix.fromArray(S.linkMats, (s * L + l) * 16);
   hpos.array.set(S.manoV.subarray(s * NV * 3, (s + 1) * NV * 3)); hpos.needsUpdate = true; hg.computeVertexNormals();
   object.matrix.fromArray(S.objPose, s * 16);
   slider.value = k;

@@ -18,7 +18,8 @@ cd $PCGML_ROOT && mkdir -p logs/{audit,refine_all,gfm_all}
 | 4 | Baselines | `04_baselines/{geneoh,choir}` | `geneoh_io/`, `DexH2R/dataset/DexH2R_gfm/` | GPU |
 | 5 | Refinement (ours) | `05_refine/refine_v2_all.sh` | `DexH2R/dataset/DexH2R_refined_v21/` | CPU, 38 jobs × ~3.5 h |
 | 6 | Quality audit + stats | `06_audit/audit.sh`, `stats.sh` | `logs/audit_refined/quality.csv`, `logs/dataset_stats.md` | CPU, ~1 h |
-| 7 | Build dataset | `07_build_dataset/preprocess.sh` | `data/handover_v1/` (390 MB) | CPU, ~2.3 h |
+| 7 | Build dataset | `07_build_dataset/preprocess.sh` | `data/handover_v2/` (594 MB) | CPU, ~2.4 h |
+| 8 | Role swap (R→H data) | `08_role_swap/role_swap_all.sh` | `data/role_swap_v1/` (R→H episodes in DexH2R format) | CPU, 60 jobs × ~2 h |
 
 ---
 
@@ -199,17 +200,21 @@ sbatch preprocess/07_build_dataset/preprocess.sh   # preprocess.py -> verify_pre
 
 H→R and R→H share this frame. The transform back to the world is stored per episode.
 
-**Per-frame features, D = 204:**
+**Per-frame features, D = 303 (v2):**
 
 | Block | Content | Dims |
 |---|---|---|
 | human | root-joint position 3, global orient (6D) 6, 15 finger rotations (6D) 90, 21 joint positions (16 + 5 tips) 63 | 162 |
 | robot | palm position 3, palm orient (6D) 6, 22 finger joints | 31 |
 | object | position 3, orient (6D) 6 | 9 |
+| human distances | vector from each of the 21 joints to its closest object-surface point (DiffH2O-style) | 63 |
+| robot keypoints | palm + 5 distal-link centroids | 18 |
+| robot distances | vector from each robot keypoint to its closest object-surface point | 18 |
 | contact | human–object, robot–object (signed distance < 5 mm) | 2 |
 
 **Conditions:** direction (H→R / R→H), hand side, MANO betas, object point cloud (1,024 points + normals, object frame),
-and a per-frame phase label (reach / giver holds / both / receiver holds).
+object BPS (1,024 basis points in a 0.25 m ball, distance to the mesh) + radius, and a per-frame phase label
+(reach / giver holds / both / receiver holds).
 
 **Splits** follow the official DexH2R rule: train = train subject AND train object; the rest goes to val/test by unseen subject or object.
 
@@ -219,13 +224,13 @@ and a per-frame phase label (reach / giver holds / both / receiver holds).
 | val | 586 | 395 | 69k |
 | test | 747 | 442 | 96k |
 
-**Outputs** (`data/handover_v1/`):
+**Outputs** (`data/handover_v2/`):
 
 | File | Contents |
 |---|---|
-| `{train,val,test}.npz` | ragged `feats [ΣT, 204]` + `offsets`, side, obj_id, betas, phase marks, quality |
+| `{train,val,test}.npz` | ragged `feats [ΣT, 303]` + `offsets`, side, obj_id, betas, phase marks, quality |
 | `*_meta.json` | per-episode canonical transform, MANO root J0, quality reasons |
-| `objects.npz` | 1,024 surface points + normals per object |
+| `objects.npz` | 1,024 surface points + normals per object, BPS distances + basis, radius |
 | `norm.npz` | per-feature mean/std from usable training data |
 | `meta.json` | feature layout |
 
@@ -236,6 +241,62 @@ and a per-frame phase label (reach / giver holds / both / receiver holds).
 * normalisation.
 
 **Verification:** decoding the features back to the world reproduces the refined MANO vertices, robot pose and object pose to < 0.001 mm.
-The dataloader yields `x [B,160,204]` with mean ≈ 0 and std ≈ 1.
+The dataloader yields `x [B,160,303]` with mean ≈ 0 and std ≈ 1.
+
+**Known limitation of time reversal:** a reversed H→R episode is not a realistic R→H one. The robot starts already
+holding the object at the handover point (it held it for only ~11 frames after the grasp) and then the human "carries it
+away" for ~96 frames. Stage 8 replaces reversal with role-swapped episodes.
+
+---
+
+## 8. Role swap: R→H episodes from H→R recordings (`08_role_swap/`)
+
+Every recorded H→R episode is turned into an R→H episode **in forward time** by exchanging the roles of the two hands:
+
+| | Recorded H→R | Role-swapped R→H |
+|---|---|---|
+| giver (carries the object in, ~96 frames) | human | **robot**, retargeted from the human giver |
+| receiver (reaches, grasps, holds, ~11 frames) | robot | **human**, retargeted from the robot receiver |
+| object | recorded trajectory | the same trajectory, unchanged |
+
+```bash
+cd $PCGML_ROOT
+bash CoMotion/preprocess/08_role_swap/role_swap_all.sh        # all GOOD + FIXABLE episodes -> data/role_swap_v1/
+# one episode / a few:  sbatch --export=ALL,OUTR=$PCGML_ROOT/data/rs_test CoMotion/preprocess/08_role_swap/role_swap.sh 0/oreo_big/1
+# viewer pages (recorded H->R vs role-swapped R->H):  OUTR=... VIZ=... sbatch --export=ALL CoMotion/preprocess/08_role_swap/viz_pilot.sh
+```
+
+Input is the **refined** data (`DexH2R_refined_v21`, stage 5) and the stage-6 quality labels, so contacts start clean.
+
+**Retargeting (`role_swap.py`)** is one optimisation per episode over all frames, for each direction
+(human giver → Shadow giver, then Shadow receiver → MANO receiver):
+
+* **Contact (default `CONTACT=dense`):** while the source hand holds the object, every source-hand point within 5 mm of
+  the surface becomes a contact point on the object (object frame), labelled by hand part: palm and 3 phalanges per
+  finger (MANO vertices by skinning weight, Shadow by link). The matching part of the new hand must reach those exact
+  locations. `CONTACT=tips` uses fingertips only.
+* **Follow** the source wrist/palm pose through a fixed MANO-wrist ↔ Shadow-palm offset (from aligning the flat hands'
+  knuckles, 3.9 mm residual) and the source fingertips (weak, and weaker while holding).
+* **Physics and priors:** no object penetration (object SDF grid), human–robot clearance, joint limits, acceleration
+  smoothness, object fixed in the robot palm while it holds, MANO pose prior = this subject's own grasp / free-hand pose.
+* **Left-hand episodes** are mirrored (x → −x), so the robot giver is always the right Shadow; they are saved in the
+  mirrored world with object `<obj>_mirror` (mesh in `data/role_swap_v1/object_model/`) and a left human receiver.
+
+**Output:** `data/role_swap_v1/<subj>/<obj>/<idx>/` in DexH2R format (`qpos.pt` robot giver, `<side>_mano.pt` human
+receiver, `obj_pose.pt`, `motion_info.yaml` with the human's grasp frame) + `role_swap.json` metrics; `summary.md`.
+
+**Pilot, 50 right-hand GOOD episodes (one per object):**
+
+| | Dense contact | Fingertips |
+|---|---|---|
+| robot giver: source contact points reproduced within 5 mm | 50 % | 50 % |
+| human receiver: source contact points reproduced within 5 mm | **81 %** | 68 % |
+| penetration p90, giver / receiver | **1.6 / 2.2 mm** | 2.0 / 3.3 mm |
+| in contact while holding, giver / receiver | 100 / 100 % | 100 / 100 % |
+| object supported ≥ 95 % of frames | 98 % of episodes | 98 % |
+| human–robot clash (≥ 3 frames within 5 mm) | 18 % of episodes | 8 % |
+
+Shadow's fingers and palm are larger than a human hand, so about half of a human contact patch is reachable exactly.
+Known follow-ups: stronger clearance while both hands hold; patch-level (not point-level) contact for the robot.
 
 **To verify:** world z = up is assumed (from the CHOIR camera setup). A gravity check on the object trajectories is still to be run.

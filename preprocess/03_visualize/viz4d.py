@@ -28,6 +28,8 @@ import mano  # noqa: E402
 FPS = 15
 REFINED = Path(os.environ['REFINED']) if os.environ.get('REFINED') else None
 GENEOH = Path(os.environ['GENEOH_IO']) if os.environ.get('GENEOH_IO') else None
+# SAMPLE_TRACKS: JSON list of [name, samples_mode_root, "h2r"|"r2h"]; the base sequence is subj/obj/<idx>_h2r_<k>
+SAMPLE_TRACKS = json.loads(os.environ["SAMPLE_TRACKS"]) if os.environ.get("SAMPLE_TRACKS") else []
 H_CONTACT, R_CONTACT = 0.02, 0.02  # metres
 
 
@@ -59,7 +61,7 @@ def export(seq, obj_dir, mano_dir, hand):
 
     with torch.no_grad():
         link_v, link_f = hand.get_meshes_from_q(q=qpos, batch_mode=True)
-    links, mats, max_res = [], [], 0.0
+    links, mats, max_res, base_v0 = [], [], 0.0, []
     robot_all = []
     for v, f in zip(link_v, link_f):
         v = v.cpu().numpy().astype(np.float64); f = f.cpu().numpy()
@@ -70,6 +72,7 @@ def export(seq, obj_dir, mano_dir, hand):
         max_res = max(max_res, float(res))
         M = np.zeros((T, 4, 4)); M[:, :3, :3] = R; M[:, :3, 3] = t; M[:, 3, 3] = 1
         links.append({"v": b64(v[0], np.float32), "f": b64(f, np.uint32)})
+        base_v0.append(v[0])
         mats.append(M.transpose(0, 2, 1).reshape(T, 16))  # column-major for three.js Matrix4.fromArray
         robot_all.append(v[:, :: max(1, v.shape[1] // 200)])
     robot_pts = np.concatenate(robot_all, axis=1)
@@ -138,9 +141,35 @@ def export(seq, obj_dir, mano_dir, hand):
             if len(hv_) == T:  # hybrid: our corrected object + GeneOH hand
                 variants.append(variant("hybrid (our object + GeneOH hand)", hv_, np.asarray(ho["hand_joints"])[:, 0], rpose))
 
+    if SAMPLE_TRACKS:  # generated samples: each track has its own human, robot AND object motion
+        for name, root, d in SAMPLE_TRACKS:
+            sd = Path(root) / subj / obj_name / idx.replace("_h2r_", f"_{d}_")
+            if not (sd / "qpos.pt").exists():
+                continue
+            q2 = torch.load(sd / "qpos.pt", weights_only=False).float()
+            p2 = torch.load(sd / "obj_pose.pt", weights_only=False).float().numpy()
+            m2 = torch.load(sd / f"{side}_mano.pt", weights_only=False).float()
+            with torch.no_grad():
+                lv2, _ = hand.get_meshes_from_q(q=q2, batch_mode=True)
+            mats2, pts2 = [], []
+            for v0, v in zip(base_v0, [v for v in lv2 if v.shape[1] >= 3]):
+                v = v.cpu().numpy().astype(np.float64)
+                R, t = kabsch(v0, v)  # relative to the base track's frame-0 link mesh (links are rigid)
+                M = np.zeros((T, 4, 4)); M[:, :3, :3] = R; M[:, :3, 3] = t; M[:, 3, 3] = 1
+                mats2.append(M.transpose(0, 2, 1).reshape(T, 16)); pts2.append(v[:, :: max(1, v.shape[1] // 200)])
+            rp2 = np.concatenate(pts2, axis=1)
+            with torch.no_grad():
+                o = mm(betas=m2[:, 51:], global_orient=m2[:, 3:6], hand_pose=m2[:, 6:51], transl=m2[:, :3])
+            mv2 = o.vertices.numpy()
+            variants.append({"name": name, "manoV": b64(mv2, np.float32),
+                             "objPose": b64(p2.transpose(0, 2, 1).reshape(T, 16), np.float32),
+                             "wrist": b64(o.joints[:, 0].numpy(), np.float32),
+                             "dH": [round(signed_min(mv2[i], p2[i]), 4) for i in range(T)],
+                             "dR": [round(signed_min(rp2[i], p2[i]), 4) for i in range(T)],
+                             "linkMats": b64(np.stack(mats2, 1), np.float32), "palm": b64(q2[:, :3].numpy(), np.float32)})
     center = obj_pose[:, :3, 3].mean(0)
     data = {
-        "name": f"{subj}/{obj_name}/{idx}", "T": T, "fps": FPS, "grasp": grasp, "side": side,
+        "name": f"{subj}/{obj_name}/{idx}", "baseName": os.environ.get("BASE_NAME"), "T": T, "fps": FPS, "grasp": grasp, "side": side,
         "center": center.tolist(), "hc": H_CONTACT, "rc": R_CONTACT,
         "links": links, "linkMats": b64(np.stack(mats, 1), np.float32),  # [T, L, 16]
         "manoV": b64(mano_v, np.float32), "manoF": b64(np.asarray(mm.faces), np.uint32), "nManoV": mano_v.shape[1],
