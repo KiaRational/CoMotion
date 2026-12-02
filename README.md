@@ -1,10 +1,13 @@
 # CoMotion — joint human / robot / object motion generation for handovers
 
+**Results:** see [`results/RESULTS.md`](results/RESULTS.md) (tables, figures, Isaac Sim videos, 4D viewers).
+
 Course project (PCGML). A diffusion model that **jointly** generates the motion of a human hand, a robot hand
 (Shadow Hand) and the handed-over object, in **both directions**:
 
 - **H→R** human gives, robot receives (as recorded in [DexH2R](https://github.com/4DVLab/DexH2R))
-- **R→H** robot gives, human receives (obtained by time-reversing the recorded handovers)
+- **R→H** robot gives, human receives (role swap: the recorded human giver is retargeted to the robot and the
+  recorded robot receiver to a human hand, in forward time; time reversal was the first, weaker version)
 
 ```
 CoMotion/
@@ -18,9 +21,10 @@ CoMotion/
 │   ├── 05_refine/       our physics-aware optimiser (v1, v2.1) + evaluation
 │   ├── 06_audit/        GOOD / FIXABLE / BAD classification of every episode, dataset statistics
 │   ├── 07_build_dataset/ diffusion-ready features, PyTorch Dataset, round-trip verification
+│   ├── 08_role_swap/    R→H episodes by contact-based retargeting human ↔ Shadow (left hands mirrored)
 │   └── report/          HTML comparison report
 ├── docs/                results (dataset statistics, optimiser design review)
-└── model/               stage 2: diffusion model (next)
+└── model/               stage 2: joint diffusion model (UNet / transformer), sampling, evaluation tools
 ```
 
 **Status (Nov 2026):** preprocessing finished — 3,965 episodes refined, audited and converted;
@@ -41,8 +45,8 @@ Using the finished dataset only:
 ```python
 import sys; sys.path.insert(0, "CoMotion/preprocess/07_build_dataset")
 from dataset import HandoverDataset
-ds = HandoverDataset("data/handover_v1", split="train", L=160, reverse="random")   # GOOD + FIXABLE episodes
-item = ds[0]   # x [160, 204] normalised, mask, phase, direction (0 H->R / 1 R->H), side, obj_points [1024, 6], betas
+ds = HandoverDataset("data/handover_v2", split="train", L=160, reverse="random")   # GOOD + FIXABLE episodes
+item = ds[0]   # x [160, 303] normalised, mask, phase, direction (0 H->R / 1 R->H), side, obj_points [1024, 6], betas
 ```
 
 Third-party code (cloned into `$PCGML_ROOT`, not part of this repo): DexH2R (`4DVLab/DexH2R@43c5e5c`),

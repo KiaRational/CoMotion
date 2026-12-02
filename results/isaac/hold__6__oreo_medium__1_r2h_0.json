@@ -1,0 +1,16 @@
+{
+ "clip": "hold__6__oreo_medium__1_r2h_0",
+ "direction": "R->H",
+ "T": 115,
+ "t_free": 1,
+ "robot_only_frames": 89,
+ "robot_phase_max_err_cm": 113.8649535624505,
+ "final_pos_err_cm": 0.9460612524942464,
+ "final_rot_err_deg": 2.6632222086091915,
+ "after_hold_pos_err_cm": 0.8828224799768535,
+ "max_pos_err_cm": 113.8649535624505,
+ "mean_pos_err_cm": 76.0733751347246,
+ "dropped": 1,
+ "first_drop_frame": 13,
+ "success": 0
+}

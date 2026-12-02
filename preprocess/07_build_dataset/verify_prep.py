@@ -1,6 +1,6 @@
 """Round-trip check: decode preprocess.py features back to the world and compare with the refined source files.
 usage (cwd DexH2R/GraspAndMotionet): python verify_prep.py <data_dir> <refined_root> <mano_np_dir> [n]"""
-import json, sys
+import json, os, sys
 from pathlib import Path
 import numpy as np, torch
 from scipy.spatial.transform import Rotation as Rot
@@ -25,7 +25,7 @@ for i in np.linspace(0, len(meta) - 1, n).astype(int):
     m = meta[i]; f = z["feats"][z["offsets"][i]:z["offsets"][i + 1]].astype(np.float64); T = len(f)
     RC, o = np.array(m["R_world_to_C"]), np.array(m["origin"])
     toW = lambda P: P @ RC + o  # noqa: E731
-    seq = root / m["seq"]; side = m["side"]
+    seq = (Path(os.environ["ROLE_SWAP"]) if m.get("direction") else root) / m["seq"]; side = m["side"]  # R->H clips: stage-8 output
     mp = torch.load(seq / f"{side}_mano.pt", weights_only=False).float(); q = torch.load(seq / "qpos.pt", weights_only=False).float()
     op = torch.load(seq / "obj_pose.pt", weights_only=False).float().numpy()
     Rg = RC.T @ from6d(f[:, 3:9]); pose = Rot.from_matrix(from6d(f[:, 9:99].reshape(T, 15, 6)).reshape(-1, 3, 3)).as_rotvec().reshape(T, 45)

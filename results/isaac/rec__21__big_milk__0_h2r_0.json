@@ -1,0 +1,16 @@
+{
+ "clip": "rec__21__big_milk__0_h2r_0",
+ "direction": "H->R",
+ "T": 103,
+ "t_free": 6,
+ "robot_only_frames": 26,
+ "robot_phase_max_err_cm": 1.202080641271034,
+ "final_pos_err_cm": 1.0830388239419866,
+ "final_rot_err_deg": 14.40046419527646,
+ "after_hold_pos_err_cm": 1.0895201028684314,
+ "max_pos_err_cm": 2.662983047368819,
+ "mean_pos_err_cm": 0.37649205816439046,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 1
+}

@@ -1,0 +1,16 @@
+{
+ "clip": "ddpm__21__box_mirror__1_r2h_0",
+ "direction": "R->H",
+ "T": 160,
+ "t_free": 0,
+ "robot_only_frames": 123,
+ "robot_phase_max_err_cm": 41.182511839234465,
+ "final_pos_err_cm": 0.009053946031874292,
+ "final_rot_err_deg": 0.0,
+ "after_hold_pos_err_cm": 0.009047985076904297,
+ "max_pos_err_cm": 41.182511839234465,
+ "mean_pos_err_cm": 18.303382287995156,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 1
+}

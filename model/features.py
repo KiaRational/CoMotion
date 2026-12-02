@@ -48,6 +48,39 @@ def rigidity_loss(x, contact, mask, lay):
     return out[0] + out[1]
 
 
+def _rot_err_deg(Ra, Rb):
+    """smooth rotation difference ~ angle in degrees (||Ra - Rb||_F = 2 sqrt(2) sin(theta/2))"""
+    return ((Ra - Rb).pow(2).sum((-1, -2)) + 1e-8).sqrt() * (57.2958 / 1.41421)
+
+
+def hold_losses(x, contact, mask, lay, w_t=None):
+    """Rigid holding + resting object (handover-specific), absolute constraints (no reference to the recording, so they
+    hold for NEW motions too). x: de-normalised features [B,L,D] (metres); contact [B,L,2] holding flags (0..1);
+    w_t [B] optional per-sample weight (low noise -> 1).
+      hold_rot / hold_pos  while a hand holds the object in t and t+1, the object's pose in THAT HAND'S frame does not
+                           change (deg, cm): it moves with the hand, no spinning or sliding on its own
+      rest                 while no hand holds it, the object does not move (cm + deg/10)"""
+    Ro, o = rot6d_to_matrix(x[..., lay.s("o_rot")]), x[..., lay.s("o_pos")]
+    pair = mask[:, 1:] * mask[:, :-1]
+    if w_t is not None:
+        pair = pair * w_t[:, None]
+    eye = torch.eye(3, device=x.device)
+    step = lambda R: _rot_err_deg(torch.einsum("blji,bljk->blik", R[:, :-1], R[:, 1:]), eye)  # noqa: E731  deg t -> t+1
+    rot, pos, n = 0.0, 0.0, 0.0
+    for k, (p, r) in enumerate((("h_root", "h_rot"), ("r_pos", "r_rot"))):
+        Rh = rot6d_to_matrix(x[..., lay.s(r)])
+        Rr = Rh.transpose(-1, -2) @ Ro                                           # object orientation in the hand frame
+        pr = torch.einsum("blji,blj->bli", Rh, o - x[..., lay.s(p)])             # object position in the hand frame
+        held = contact[:, 1:, k] * contact[:, :-1, k] * pair
+        rot = rot + (step(Rr) * held).sum()
+        pos = pos + (((pr[:, 1:] - pr[:, :-1]).pow(2).sum(-1) + 1e-10).sqrt() * 100 * held).sum()
+        n = n + held.sum()
+    free = (1 - contact[:, 1:].amax(-1)) * (1 - contact[:, :-1].amax(-1)) * pair
+    rest = ((((o[:, 1:] - o[:, :-1]).pow(2).sum(-1) + 1e-10).sqrt() * 100 + step(Ro) / 10) * free).sum()
+    n = torch.as_tensor(n).clamp(min=1)
+    return {"hold_rot": rot / n, "hold_pos": pos / n, "rest": rest / free.sum().clamp(min=1)}
+
+
 def to_world_tracks(f, meta, mano_layer=None):
     """De-normalised features [L,D] (numpy) of one window + its sequence meta -> DexH2R-format tensors
     (left/right_mano [L,61], qpos [L,30], obj_pose [L,4,4]) in the world frame."""
@@ -82,6 +115,19 @@ def known_mask(lay, mode, shape, start=True):
     return km
 
 
+def indep_masks(lay, stream, shape, device, start=True):
+    """Independent-motion baseline (one model per agent). Returns (km, hide), both [B,L,D] 0/1:
+    km   = everything except `stream` is 'given' (loss / sampling only touch the own stream; frame 0 given if start)
+    hide = the other agents after frame 0, which the network must NOT see (zeroed in its input = data mean)."""
+    own = lay.stream_mask((stream,), shape, device)
+    km = (1 - own).clone()
+    hide = km.clone()
+    if start:
+        km[:, 0] = 1.0
+    hide[:, 0] = 0.0
+    return km, hide
+
+
 MODES = {"joint": 0, "robot": 1, "human": 2}  # sample.py mode name -> known_mask mode (robot = generate the robot)
 
 
@@ -103,4 +149,7 @@ def net_kwargs(a, lay):
         return dict(base=g("base"), mults=tuple(int(m) for m in str(g("mults")).split(",")))
     if g("arch") == "transformer":
         return dict(dim=g("dim"), layers=g("layers"))
-    return dict(groups=[lay.human, lay.robot, lay.object], dim=g("dim"), layers=g("layers"), n_pts=g("n_pts", 64))
+    kw = dict(groups=[lay.human, lay.robot, lay.object], dim=g("dim"), layers=g("layers"), n_pts=g("n_pts", 64))
+    if g("arch") == "cond":
+        kw["dropout"] = g("dropout", 0.1)
+    return kw

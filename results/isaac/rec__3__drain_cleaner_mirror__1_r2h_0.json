@@ -1,0 +1,16 @@
+{
+ "clip": "rec__3__drain_cleaner_mirror__1_r2h_0",
+ "direction": "R->H",
+ "T": 125,
+ "t_free": 10,
+ "robot_only_frames": 90,
+ "robot_phase_max_err_cm": 45.97168596992191,
+ "final_pos_err_cm": 0.33373168672802817,
+ "final_rot_err_deg": 1.6684017359440717,
+ "after_hold_pos_err_cm": 0.34169788777042664,
+ "max_pos_err_cm": 45.97168596992191,
+ "mean_pos_err_cm": 22.223970949239995,
+ "dropped": 1,
+ "first_drop_frame": 20,
+ "success": 0
+}

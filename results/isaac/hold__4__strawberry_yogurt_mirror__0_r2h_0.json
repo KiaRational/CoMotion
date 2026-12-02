@@ -1,0 +1,16 @@
+{
+ "clip": "hold__4__strawberry_yogurt_mirror__0_r2h_0",
+ "direction": "R->H",
+ "T": 158,
+ "t_free": 0,
+ "robot_only_frames": 131,
+ "robot_phase_max_err_cm": 31.795170823318227,
+ "final_pos_err_cm": 0.10531718529727897,
+ "final_rot_err_deg": 0.3989314198839804,
+ "after_hold_pos_err_cm": 0.10358737431604846,
+ "max_pos_err_cm": 31.795170823318227,
+ "mean_pos_err_cm": 18.339401298706488,
+ "dropped": 1,
+ "first_drop_frame": 15,
+ "success": 0
+}

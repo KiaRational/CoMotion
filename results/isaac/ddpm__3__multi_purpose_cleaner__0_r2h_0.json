@@ -1,0 +1,16 @@
+{
+ "clip": "ddpm__3__multi_purpose_cleaner__0_r2h_0",
+ "direction": "R->H",
+ "T": 129,
+ "t_free": 0,
+ "robot_only_frames": 95,
+ "robot_phase_max_err_cm": 55.369256788422206,
+ "final_pos_err_cm": 1.2307619809552444,
+ "final_rot_err_deg": 0.96313705728112,
+ "after_hold_pos_err_cm": 1.1832112509500041,
+ "max_pos_err_cm": 55.369256788422206,
+ "mean_pos_err_cm": 31.128046628050335,
+ "dropped": 1,
+ "first_drop_frame": 13,
+ "success": 0
+}

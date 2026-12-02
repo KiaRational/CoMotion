@@ -1,0 +1,80 @@
+% A. Physical plausibility
+\begin{tabular}{lccccccccccc}
+\toprule
+Method & Pen. H (mm) $\downarrow$ & Pen. R (mm) $\downarrow$ & Float (\%) $\downarrow$ & Clear. viol. (fr) $\downarrow$ & Spin H ($^\circ$/fr) $\downarrow$ & Spin R ($^\circ$/fr) $\downarrow$ & Spin H total ($^\circ$) $\downarrow$ & Spin R total ($^\circ$) $\downarrow$ & Drift H (cm) $\downarrow$ & Drift R (cm) $\downarrow$ & Untouched motion (mm/fr) $\downarrow$ \\
+\midrule
+Recorded (test) & 2.13 & 1.25 & 0.1 & 0.28 & 3.28 & 2.59 & 20.7 & 20.2 & 3.39 & 2.67 & 0.70 \\
+\midrule
+Independent & 16.70 & 17.29 & 32.3 & 0.60 & 2.30 & 2.33 & 40.9 & 40.0 & 13.43 & 12.84 & 16.99 \\
+DDPM & 9.04 & 6.00 & 2.1 & 0.17 & 2.15 & 1.95 & 28.1 & 28.7 & 1.42 & 1.35 & 11.95 \\
+DDPM + projection & 1.84 & 1.64 & 0.1 & 0.17 & 2.81 & 2.54 & 31.0 & 29.6 & 2.59 & 2.26 & 11.63 \\
+DDPM + guidance & 3.94 & 2.48 & 0.6 & 0.17 & 2.28 & 2.01 & 30.3 & 29.2 & 2.59 & 1.72 & 11.66 \\
+DDPM + guidance + projection & \textbf{1.14} & 0.27 & 0.1 & 0.18 & 2.52 & 2.34 & 30.8 & 29.8 & 3.02 & 2.19 & 11.57 \\
+FM & 8.12 & 5.79 & 2.1 & \textbf{0.16} & 2.15 & 1.77 & 28.4 & 26.1 & 1.25 & 1.32 & 13.17 \\
+FM + projection & 1.91 & 1.45 & 0.1 & 0.17 & 2.77 & 2.32 & 31.1 & 27.5 & 2.37 & 2.37 & 12.76 \\
+FM + guidance & 3.08 & 1.49 & 0.8 & 0.20 & 2.36 & 1.86 & 30.1 & 26.6 & 2.23 & 1.94 & 12.74 \\
+FM + guidance + projection & 1.17 & \textbf{0.12} & 0.1 & 0.18 & 2.71 & 2.16 & 31.4 & 27.2 & 2.52 & 2.35 & 12.73 \\
+DDPM-hold & 7.58 & 4.84 & 1.9 & 0.21 & 0.50 & 0.42 & 7.7 & 6.1 & 0.81 & 0.87 & 0.89 \\
+DDPM-hold + projection & 1.94 & 1.59 & 0.1 & 0.26 & 1.02 & 0.80 & 9.1 & 8.1 & 1.84 & 1.50 & 0.81 \\
+DDPM-hold + guidance & 3.54 & 1.70 & 0.6 & 0.31 & 0.69 & 0.47 & 8.5 & 6.6 & 1.55 & 1.00 & \textbf{0.79} \\
+DDPM-hold + guidance + projection & 1.46 & 0.37 & 0.1 & 0.36 & 1.02 & 0.90 & 9.3 & 7.8 & 1.88 & 1.44 & 0.80 \\
+DDPM-hold2 & 8.81 & 5.30 & 1.9 & 0.23 & \textbf{0.04} & \textbf{0.05} & \textbf{0.5} & \textbf{0.6} & \textbf{0.36} & \textbf{0.42} & 0.97 \\
+DDPM-hold2 + projection & 2.47 & 1.72 & \textbf{0.1} & 0.23 & 0.56 & 0.48 & 3.2 & 2.6 & 1.26 & 1.09 & 0.92 \\
+DDPM-hold2 + guidance & 4.66 & 1.53 & 0.7 & 0.25 & 0.28 & 0.08 & 2.5 & 1.1 & 1.29 & 0.51 & 0.89 \\
+DDPM-hold2 + guidance + projection & 1.90 & 0.51 & 0.1 & 0.26 & 0.72 & 0.42 & 4.1 & 2.3 & 1.65 & 0.94 & 0.90 \\
+\bottomrule
+\end{tabular}
+
+% B. Contact and hand-over
+\begin{tabular}{lccccccccc}
+\toprule
+Method & Contact ratio H $\uparrow$ & Contact ratio R $\uparrow$ & Contact IoU H $\uparrow$ & Contact IoU R $\uparrow$ & Hand-over dist. err (cm) $\downarrow$ & Order acc. (\%) $\uparrow$ & Success (\%) $\uparrow$ & Isaac transfer H→R (\%) $\uparrow$ & Isaac transfer R→H (\%) $\uparrow$ \\
+\midrule
+Recorded (test) & 0.097 & 0.063 & 1.00 & 1.00 & 0.00 & 98 & 79 & 83 (5/6) & 17 (1/6) \\
+\midrule
+Independent & \textbf{0.140} & \textbf{0.120} & 0.21 & 0.19 & 3.87 & 77 & 0 & – & – \\
+DDPM & 0.114 & 0.078 & 0.24 & 0.19 & 3.33 & 94 & 11 & – & – \\
+DDPM + projection & 0.038 & 0.032 & 0.21 & 0.20 & \textbf{3.14} & 97 & 63 & – & – \\
+DDPM + guidance & 0.062 & 0.047 & 0.24 & 0.20 & 3.29 & 96 & 42 & – & – \\
+DDPM + guidance + projection & 0.039 & 0.025 & 0.22 & 0.18 & 3.26 & 96 & 73 & 33 (2/6) & \textbf{17 (1/6)} \\
+FM & 0.103 & 0.090 & 0.24 & \textbf{0.21} & 3.57 & 92 & 14 & – & – \\
+FM + projection & 0.036 & 0.032 & 0.22 & 0.21 & 3.69 & 96 & 74 & – & – \\
+FM + guidance & 0.059 & 0.054 & \textbf{0.25} & 0.21 & 3.63 & 94 & 46 & – & – \\
+FM + guidance + projection & 0.037 & 0.027 & 0.22 & 0.18 & 3.78 & 95 & \textbf{80} & – & – \\
+DDPM-hold & 0.096 & 0.069 & 0.22 & 0.18 & 3.57 & 96 & 16 & – & – \\
+DDPM-hold + projection & 0.036 & 0.034 & 0.19 & 0.19 & 3.70 & \textbf{98} & 67 & – & – \\
+DDPM-hold + guidance & 0.057 & 0.048 & 0.21 & 0.19 & 3.34 & 97 & 44 & – & – \\
+DDPM-hold + guidance + projection & 0.038 & 0.027 & 0.20 & 0.17 & 3.54 & \textbf{98} & 76 & \textbf{50 (3/6)} & \textbf{17 (1/6)} \\
+DDPM-hold2 & 0.090 & 0.063 & 0.19 & 0.17 & 4.41 & 91 & 17 & – & – \\
+DDPM-hold2 + projection & 0.035 & 0.035 & 0.17 & 0.16 & 4.37 & 95 & 60 & – & – \\
+DDPM-hold2 + guidance & 0.056 & 0.041 & 0.19 & 0.16 & 4.23 & 93 & 34 & – & – \\
+DDPM-hold2 + guidance + projection & 0.036 & 0.027 & 0.17 & 0.14 & 4.45 & 95 & 73 & – & – \\
+\bottomrule
+\end{tabular}
+
+% C. Realism, reaction, diversity, novelty
+\begin{tabular}{lcccccccc}
+\toprule
+Method & FID $\downarrow$ & Reaction ADE R (cm) $\downarrow$ & Reaction ADE H (cm) $\downarrow$ & Diversity (cm) $\uparrow$ & Diversity timing (fr) $\uparrow$ & Diversity emb. $\uparrow$ & Nearest train (cm) & Nearest train emb. \\
+\midrule
+Recorded (test) & 507 & – & – & – & – & – & 12.1 & 40.5 \\
+\midrule
+Independent & \textbf{461} & 11.91 & 12.37 & 0.94 & 3.6 & 13.96 & 10.7 & 39.8 \\
+DDPM & 647 & 8.29 & 8.32 & 1.82 & 2.3 & \textbf{14.67} & 10.2 & 41.0 \\
+DDPM + projection & 648 & 8.23 & 8.27 & 1.87 & 3.3 & 14.64 & 10.2 & 40.7 \\
+DDPM + guidance & 648 & 8.24 & 8.13 & 1.84 & 2.5 & 14.67 & 10.2 & 40.9 \\
+DDPM + guidance + projection & 651 & 8.24 & 8.12 & 1.88 & 3.0 & 14.63 & 10.2 & 40.8 \\
+FM & 574 & 8.16 & 8.45 & 1.96 & 2.1 & 13.41 & 10.2 & 39.9 \\
+FM + projection & 570 & 8.14 & 8.40 & 2.01 & 2.6 & 13.40 & 10.3 & 40.0 \\
+FM + guidance & 574 & 8.13 & 8.28 & 1.99 & 2.1 & 13.40 & 10.2 & 39.9 \\
+FM + guidance + projection & 573 & 8.14 & 8.27 & \textbf{2.02} & 2.5 & 13.38 & 10.3 & 39.9 \\
+DDPM-hold & 728 & 8.08 & 8.22 & 1.56 & 2.2 & 12.57 & 10.1 & 40.5 \\
+DDPM-hold + projection & 730 & 8.04 & 8.18 & 1.60 & 2.7 & 12.54 & 10.2 & 40.5 \\
+DDPM-hold + guidance & 727 & 8.05 & 8.06 & 1.58 & 1.9 & 12.55 & 10.1 & 40.5 \\
+DDPM-hold + guidance + projection & 730 & 8.04 & \textbf{8.05} & 1.61 & 2.9 & 12.53 & 10.2 & 40.5 \\
+DDPM-hold2 & 1012 & 8.03 & 8.31 & 1.44 & 3.0 & 12.70 & 10.3 & 40.3 \\
+DDPM-hold2 + projection & 1012 & 7.99 & 8.28 & 1.49 & 2.9 & 12.68 & 10.3 & 40.3 \\
+DDPM-hold2 + guidance & 1010 & 7.98 & 8.17 & 1.45 & 3.3 & 12.69 & 10.3 & 40.2 \\
+DDPM-hold2 + guidance + projection & 1013 & \textbf{7.97} & 8.18 & 1.50 & \textbf{3.7} & 12.71 & 10.3 & 40.3 \\
+\bottomrule
+\end{tabular}

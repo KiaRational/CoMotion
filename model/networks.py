@@ -252,5 +252,93 @@ class InteractionDenoiser(nn.Module):
         return out
 
 
+
+
+# ---------------------------------------------------------------- Grouped-condition transformer (HandX-style)
+class CondBlock(nn.Module):
+    """pre-norm: self-attention over frames -> per-group cross-attention, fused residually (HandX: z + sum_k CA(z, C_k))
+    -> feed-forward"""
+
+    def __init__(self, dim, heads, ff, dropout, n_groups):
+        super().__init__()
+        self.n1 = nn.LayerNorm(dim); self.sa = nn.MultiheadAttention(dim, heads, dropout=dropout, batch_first=True)
+        self.nq = nn.ModuleList([nn.LayerNorm(dim) for _ in range(n_groups)])
+        self.nk = nn.ModuleList([nn.LayerNorm(dim) for _ in range(n_groups)])
+        self.ca = nn.ModuleList([nn.MultiheadAttention(dim, heads, dropout=dropout, batch_first=True) for _ in range(n_groups)])
+        self.n3 = nn.LayerNorm(dim)
+        self.ff = nn.Sequential(nn.Linear(dim, ff), nn.GELU(), nn.Dropout(dropout), nn.Linear(ff, dim))
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, h, kpm, groups):
+        q = self.n1(h)
+        h = h + self.drop(self.sa(q, q, q, key_padding_mask=kpm, need_weights=False)[0])
+        h = h + sum(self.drop(ca(nq(h), nk(c), nk(c), need_weights=False)[0])
+                    for ca, nq, nk, c in zip(self.ca, self.nq, self.nk, groups))
+        return h + self.drop(self.ff(self.n3(h)))
+
+
+class CondTransformer(nn.Module):
+    """HandX-style denoiser for CoMotion. Motion: one token per frame (all agents, MLP encoder of x_t AND the given-parts
+    mask), timestep token prepended. Conditions are NOT summed into one vector; they form separate token groups, each
+    with its own cross-attention:
+      human       : MANO betas, hand side, human start pose (frame 0)
+      robot       : robot start pose
+      object      : global shape (BPS + radius), 64 local point-cloud tokens, object start pose
+      interaction : handover direction
+    CFG: drop=True replaces every group by its learned null tokens."""
+
+    def __init__(self, D, groups, dim=512, layers=12, heads=8, ff=1024, dropout=0.1, max_len=512, n_pts=64,
+                 n_bps=1024, n_betas=10):
+        super().__init__()
+        self.idx = [torch.as_tensor(g) for g in groups]
+        for k, g in enumerate(self.idx):
+            self.register_buffer(f"g{k}", g, persistent=False)
+        self.inp = nn.Sequential(nn.Linear(2 * D, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.t_mlp = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.dim = dim
+        mlp = lambda i: nn.Sequential(nn.Linear(i, dim), nn.SiLU(), nn.Linear(dim, dim))  # noqa: E731
+        self.betas, self.side = mlp(n_betas), nn.Embedding(2, dim)
+        self.start = nn.ModuleList([mlp(len(g)) for g in groups])                   # human, robot, object start pose
+        self.shape = mlp(n_bps + 1); self.pts = PointEncoder(dim, n_pts)
+        self.direction = nn.Embedding(2, dim)
+        self.n_tok = [3, 1, 2 + n_pts, 1]                                           # tokens per group
+        self.tok_type = nn.ParameterList([nn.Parameter(torch.randn(n, dim) * 0.02) for n in self.n_tok])
+        self.null = nn.ParameterList([nn.Parameter(torch.zeros(n, dim)) for n in self.n_tok])
+        pe = torch.zeros(max_len + 1, dim); pos = torch.arange(max_len + 1)[:, None]
+        div = torch.exp(torch.arange(0, dim, 2) * (-math.log(10000.0) / dim))
+        pe[:, 0::2] = torch.sin(pos * div); pe[:, 1::2] = torch.cos(pos * div)
+        self.register_buffer("pe", pe)
+        self.blocks = nn.ModuleList([CondBlock(dim, heads, ff, dropout, len(self.n_tok)) for _ in range(layers)])
+        self.norm = nn.LayerNorm(dim)
+        self.out = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, D))
+
+    def cond_groups(self, x, cond, drop):
+        B = len(x)
+        s0 = [self.start[k](x[:, 0, getattr(self, f"g{k}")]) for k in range(len(self.idx))]   # frame 0 is always given
+        ptok, _ = self.pts(cond["obj_points"])
+        shape = self.shape(torch.cat([cond["obj_bps"] * 10.0, cond["obj_radius"][:, None] * 10.0], -1))
+        g = [torch.stack([self.betas(cond["betas"]), self.side(cond["side"]), s0[0]], 1),
+             s0[1][:, None],
+             torch.cat([shape[:, None], s0[2][:, None], ptok], 1),
+             self.direction(cond["direction"])[:, None]]
+        if isinstance(drop, bool):
+            drop = torch.full((B,), drop, device=x.device)
+        return [torch.where(drop[:, None, None], nl.expand_as(gi), gi + ty) for gi, ty, nl in zip(g, self.tok_type, self.null)]
+
+    def forward(self, x, t, cond, drop=False, mask=None):
+        B, L, D = x.shape
+        km = cond.get("known_mask")
+        km = torch.zeros_like(x) if km is None else km.expand_as(x)
+        tok = self.t_mlp(timestep_embedding(t, self.dim))[:, None]
+        h = torch.cat([tok, self.inp(torch.cat([x, km], -1))], 1) + self.pe[: L + 1]
+        m = torch.ones(B, L, device=x.device) if mask is None else mask
+        kpm = torch.cat([torch.ones_like(m[:, :1]), m], 1) < 0.5
+        groups = self.cond_groups(x, cond, drop)
+        for blk in self.blocks:
+            h = blk(h, kpm, groups)
+        return self.out(self.norm(h[:, 1:]))
+
+
 def build(name, D, **kw):
-    return {"unet": UNet1D, "transformer": TransformerDenoiser, "interact": InteractionDenoiser}[name](D, **kw)
+    return {"unet": UNet1D, "transformer": TransformerDenoiser, "interact": InteractionDenoiser,
+            "cond": CondTransformer}[name](D, **kw)

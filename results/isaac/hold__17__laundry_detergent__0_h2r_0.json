@@ -1,0 +1,16 @@
+{
+ "clip": "hold__17__laundry_detergent__0_h2r_0",
+ "direction": "H->R",
+ "T": 100,
+ "t_free": 8,
+ "robot_only_frames": 26,
+ "robot_phase_max_err_cm": 5.572218361580268,
+ "final_pos_err_cm": 1.0780874056167653,
+ "final_rot_err_deg": 10.082044257370864,
+ "after_hold_pos_err_cm": 1.068041410707863,
+ "max_pos_err_cm": 5.572218361580268,
+ "mean_pos_err_cm": 0.48369625080888634,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 1
+}

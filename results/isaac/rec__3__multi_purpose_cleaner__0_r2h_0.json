@@ -1,0 +1,16 @@
+{
+ "clip": "rec__3__multi_purpose_cleaner__0_r2h_0",
+ "direction": "R->H",
+ "T": 129,
+ "t_free": 1,
+ "robot_only_frames": 87,
+ "robot_phase_max_err_cm": 52.43192462097437,
+ "final_pos_err_cm": 0.30368167086289577,
+ "final_rot_err_deg": 0.6446253286478969,
+ "after_hold_pos_err_cm": 0.30255630092716873,
+ "max_pos_err_cm": 52.43192462097437,
+ "mean_pos_err_cm": 28.018387703653616,
+ "dropped": 1,
+ "first_drop_frame": 13,
+ "success": 0
+}

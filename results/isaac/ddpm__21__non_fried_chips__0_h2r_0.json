@@ -1,0 +1,16 @@
+{
+ "clip": "ddpm__21__non_fried_chips__0_h2r_0",
+ "direction": "H->R",
+ "T": 86,
+ "t_free": 0,
+ "robot_only_frames": 26,
+ "robot_phase_max_err_cm": 3.8347744177471283,
+ "final_pos_err_cm": 3.3949867051967106,
+ "final_rot_err_deg": 164.54704376013265,
+ "after_hold_pos_err_cm": 3.5305947519676506,
+ "max_pos_err_cm": 12.78997027253721,
+ "mean_pos_err_cm": 1.4667175766120597,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 0
+}

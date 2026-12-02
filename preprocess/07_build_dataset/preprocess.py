@@ -45,7 +45,12 @@ models = {s: mano.load(model_path=str(mano_dir / f"MANO_{s.upper()}.pkl"), num_p
 quality = {r["seq"]: r for r in csv.DictReader(open(qcsv))}
 sp = json.load(open(split_f))
 TRs, TRo, TEs, TEo = set(sp["train_sub_names"]), set(sp["train_obj"]), set(sp["test_sub_names"]), set(sp["test_obj"])
-objects = sorted(sp["all_obj"]); OID = {o: i for i, o in enumerate(objects)}
+ROLE_SWAP = Path(os.environ["ROLE_SWAP"]) if os.environ.get("ROLE_SWAP") else None  # stage-8 output: R->H clips
+objects = sorted(sp["all_obj"])
+if ROLE_SWAP:  # mirrored meshes of left-hand clips (<obj>_mirror) live in the role-swap object_model dir
+    objects += sorted({p.stem for p in (ROLE_SWAP / "object_model").glob("*_mirror.obj")})
+OID = {o: i for i, o in enumerate(objects)}
+base_obj = lambda o: o[:-len("_mirror")] if o.endswith("_mirror") else o  # noqa: E731
 
 
 def split_of(s, o):
@@ -61,7 +66,7 @@ def rot6d(R):  # [...,3,3] -> [...,6] first two columns (Zhou et al.)
 # ---- object assets
 pts_all, nrm_all, scenes = [], [], {}
 for o in objects:
-    m = trimesh.load(obj_dir / f"{o}.obj", force="mesh")
+    m = trimesh.load((ROLE_SWAP / "object_model" if o.endswith("_mirror") else obj_dir) / f"{o}.obj", force="mesh")
     p, fid = trimesh.sample.sample_surface(m, NPTS, seed=0)
     pts_all.append(p); nrm_all.append(m.face_normals[fid])
     rc = o3d.t.geometry.RaycastingScene()
@@ -98,9 +103,18 @@ buckets = {k: {"feats": [], "meta": []} for k in ("train", "val", "test")}
 up_checks = []
 LIMIT = int(os.environ.get("PREP_LIMIT", 0))  # >0: smoke test on every k-th sequence
 _all = sorted(root.glob("*/*/*/qpos.pt"))
-for qp in (_all[:: max(1, len(_all) // LIMIT)] if LIMIT else _all):
-    seq = qp.parent; s = "/".join(seq.parts[-3:]); subj, o, idx = s.split("/")
-    if s not in quality:
+_all = (_all[:: max(1, len(_all) // LIMIT)] if LIMIT else _all)
+jobs = [(qp.parent, None) for qp in _all]          # recorded clips: human gives -> robot (direction 0)
+if ROLE_SWAP:  # stage-8 clips in forward time: robot gives -> human (direction 1); quality/split/phases from the source clip
+    keep = {"/".join(qp.parent.parts[-3:]) for qp in _all}
+    for rj in sorted(ROLE_SWAP.glob("*/*/*/role_swap.json")):
+        info = json.load(open(rj))
+        if info["src_seq"] in keep:
+            jobs.append((rj.parent, info))
+for seq, rs in jobs:
+    s = "/".join(seq.parts[-3:]); subj, o, idx = s.split("/")
+    src = rs["src_seq"] if rs else s
+    if src not in quality:
         continue
     side = "left" if (seq / "left_mano.pt").exists() else "right"
     q = torch.load(seq / "qpos.pt", weights_only=False).float()
@@ -141,13 +155,16 @@ for qp in (_all[:: max(1, len(_all) // LIMIT)] if LIMIT else _all):
     f[:, 283:301] = ((closest(scenes[o], RK, op) - RK) @ RC.T).reshape(T, 18)
     f[:, 301] = dH < CONTACT; f[:, 302] = dR < CONTACT
 
-    c = dH < 0.02
-    h_on = int(np.argmax(c)) if c.any() else 0
-    aft = np.where(~c[g:])[0]; rel = int(g + aft[0]) if len(aft) else T
-    Q = quality[s]
-    sp_ = split_of(int(subj), o)
+    if rs:  # robot giver: its touch / the human's grasp / its release follow the source clip's timing
+        h_on, g, rel = rs["phases_src"]["h_on"], rs["phases_src"]["r_on"], rs["phases_src"]["rel"]
+    else:
+        c = dH < 0.02
+        h_on = int(np.argmax(c)) if c.any() else 0
+        aft = np.where(~c[g:])[0]; rel = int(g + aft[0]) if len(aft) else T
+    Q = quality[src]
+    sp_ = split_of(int(subj), base_obj(o))
     buckets[sp_]["feats"].append(f)
-    buckets[sp_]["meta"].append({"seq": s, "T": T, "side": side, "obj": o, "obj_id": OID[o], "subject": int(subj),
+    buckets[sp_]["meta"].append({"seq": s, "src_seq": src, "direction": int(rs is not None), "T": T, "side": side, "obj": o, "obj_id": OID[o], "subject": int(subj),
                                  "grasp": g, "h_on": h_on, "release": rel, "quality": Q["class"], "reasons": Q["reasons"],
                                  "betas": betas[0].numpy().round(5).tolist(), "origin": origin.tolist(), "R_world_to_C": RC.tolist(),
                                  # MANO rotates about the root joint, so root_world = J0(betas) + transl
@@ -159,6 +176,7 @@ for k, b in buckets.items():
     lens = np.array([len(x) for x in b["feats"]])
     np.savez_compressed(out / f"{k}.npz", feats=np.concatenate(b["feats"]), offsets=np.r_[0, np.cumsum(lens)],
                         side=np.array([m["side"] == "left" for m in b["meta"]], np.int8),
+                        direction=np.array([m["direction"] for m in b["meta"]], np.int8), src_seq=np.array([m["src_seq"] for m in b["meta"]]),
                         obj_id=np.array([m["obj_id"] for m in b["meta"]]), betas=np.array([m["betas"] for m in b["meta"]], np.float32),
                         grasp=np.array([m["grasp"] for m in b["meta"]]), h_on=np.array([m["h_on"] for m in b["meta"]]),
                         release=np.array([m["release"] for m in b["meta"]]),

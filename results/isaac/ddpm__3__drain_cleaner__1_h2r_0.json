@@ -1,0 +1,16 @@
+{
+ "clip": "ddpm__3__drain_cleaner__1_h2r_0",
+ "direction": "H->R",
+ "T": 125,
+ "t_free": 0,
+ "robot_only_frames": 33,
+ "robot_phase_max_err_cm": 31.663320350016704,
+ "final_pos_err_cm": 11.313462311007095,
+ "final_rot_err_deg": 116.57800599508798,
+ "after_hold_pos_err_cm": 11.73855018156456,
+ "max_pos_err_cm": 31.663320350016704,
+ "mean_pos_err_cm": 3.1275847972177764,
+ "dropped": 1,
+ "first_drop_frame": 109,
+ "success": 0
+}

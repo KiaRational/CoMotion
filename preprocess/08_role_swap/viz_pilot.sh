@@ -30,7 +30,7 @@ for r in sorted(recs, key=lambda r: r["seq"]):
           f"recv pen {r['human_receiver']['pen_p90_mm']:5.1f} contact {r['human_receiver']['contact_frac_in_hold']} | "
           f"supported {r['object_supported_frac']:.2f} clash {r['hr_clash_frames_5mm']}")
 PY
-SEQS=$(cd $OUTR && ls -d */*/* | head -$NVIZ)
+SEQS=$(cd $OUTR && ls -d */*/* | grep -v _mirror | awk "NR%150==1" | head -$NVIZ)  # mirrored clips have no recorded base clip
 cd $G
 SAMPLE_TRACKS="[[\"role swap: robot gives -> human receives (R→H)\", \"$OUTR\", \"x\"]]" BASE_NAME="recorded: human gives -> robot (H→R)" \
 python -u $PP/03_visualize/viz4d.py $D/DexH2R_refined_v21 $D/object_model $G/visualize_dataset/mano_model_np \

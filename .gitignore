@@ -12,3 +12,6 @@ viz_out/
 __pycache__/
 *.pyc
 .venv/
+
+# published results (figures, tables, Isaac videos, 4D viewers)
+!results/**/*.html

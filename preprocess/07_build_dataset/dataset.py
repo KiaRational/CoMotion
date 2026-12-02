@@ -1,7 +1,7 @@
 """PyTorch dataset for joint human / robot / object handover motion (output of preprocess.py).
 
 Each item is a fixed-length window x [L, 204] (normalised) + padding mask + conditions:
-  direction   0 = human->robot (as recorded), 1 = robot->human (time-reversed)
+  direction   0 = human->robot (as recorded), 1 = robot->human (stage-8 role swap if the dataset has it, else time-reversed)
   side        0 right / 1 left human hand
   obj_id, obj_points [1024, 6] (object-frame surface points + normals), betas [10]
   phase       per-frame label 0 reach, 1 giver holds, 2 both hold, 3 receiver holds (in the window's own time order)
@@ -29,6 +29,10 @@ class HandoverDataset(Dataset):
         self.idx = np.where(keep)[0]
         self.side, self.obj_id, self.betas = z["side"], z["obj_id"], z["betas"]
         self.grasp, self.h_on, self.release, self.seq = z["grasp"], z["h_on"], z["release"], z["seq"]
+        # datasets built with ROLE_SWAP store a per-clip direction (R->H clips are real forward-time role swaps):
+        # then nothing is time-reversed and every clip is used once with its own direction
+        self.dirs = z["direction"] if "direction" in z else None
+        self.src_seq = z["src_seq"] if "src_seq" in z else z["seq"]
         o = np.load(root / "objects.npz")
         self.obj_pc = np.concatenate([o["points"], o["normals"]], -1).astype(np.float32)
         self.obj_bps = o["bps"].astype(np.float32) if "bps" in o else None
@@ -36,7 +40,10 @@ class HandoverDataset(Dataset):
         n = np.load(root / "norm.npz"); self.mean, self.std = n["mean"], n["std"]
         self.meta = json.load(open(root / "meta.json"))
         self.L, self.reverse, self.train, self.normalise = L, reverse, train, normalise
-        self.items = [(i, r) for i in self.idx for r in ((0, 1) if reverse == "both" else (None,))]
+        if self.dirs is not None:
+            self.items = [(i, int(self.dirs[i])) for i in self.idx]
+        else:
+            self.items = [(i, r) for i in self.idx for r in ((0, 1) if reverse == "both" else (None,))]
 
     def __len__(self):
         return len(self.items)
@@ -58,7 +65,8 @@ class HandoverDataset(Dataset):
         s = self._window(T, g, h_on, rel); x, ph = x[s:s + self.L], ph[s:s + self.L]
         if rev is None:
             rev = {"none": 0, "all": 1}.get(self.reverse, int(np.random.rand() < 0.5) if self.train else 0)
-        if rev:  # robot -> human: play backwards; phases become reach(robot) .. receiver(human)
+        flip = rev and self.dirs is None
+        if flip:  # legacy R->H: play the recorded clip backwards; phases become reach(robot) .. receiver(human)
             x, ph = x[::-1].copy(), ph[::-1].copy()
         n = len(x)
         if self.normalise:
@@ -71,7 +79,8 @@ class HandoverDataset(Dataset):
                 "obj_id": torch.tensor(int(self.obj_id[i])), "obj_points": torch.from_numpy(self.obj_pc[self.obj_id[i]]),
                 **({"obj_bps": torch.from_numpy(self.obj_bps[self.obj_id[i]]),
                     "obj_radius": torch.tensor(self.obj_radius[self.obj_id[i]])} if self.obj_bps is not None else {}),
-                "betas": torch.from_numpy(self.betas[i]), "seq": str(self.seq[i]), "start": s}
+                "betas": torch.from_numpy(self.betas[i]), "seq": str(self.seq[i]), "start": s,
+                "reversed": torch.tensor(int(flip)), "clip": torch.tensor(int(i))}
 
     def denormalise(self, x):
         return x * torch.as_tensor(self.std, device=x.device) + torch.as_tensor(self.mean, device=x.device)

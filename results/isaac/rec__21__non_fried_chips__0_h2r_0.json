@@ -1,0 +1,16 @@
+{
+ "clip": "rec__21__non_fried_chips__0_h2r_0",
+ "direction": "H->R",
+ "T": 86,
+ "t_free": 1,
+ "robot_only_frames": 25,
+ "robot_phase_max_err_cm": 3.949295195918634,
+ "final_pos_err_cm": 2.938497907145719,
+ "final_rot_err_deg": 14.40713813924567,
+ "after_hold_pos_err_cm": 3.949295195918634,
+ "max_pos_err_cm": 3.949295195918634,
+ "mean_pos_err_cm": 0.41699605853853383,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 1
+}

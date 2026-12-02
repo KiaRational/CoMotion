@@ -1,0 +1,290 @@
+[
+ {
+  "name": "hold__21__big_milk__0_h2r_0",
+  "obj": "big_milk",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/big_milk.obj",
+  "direction": "H->R",
+  "T": 103,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/21/big_milk/0_h2r_0"
+ },
+ {
+  "name": "ddpm__21__big_milk__0_h2r_0",
+  "obj": "big_milk",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/big_milk.obj",
+  "direction": "H->R",
+  "T": 103,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/21/big_milk/0_h2r_0"
+ },
+ {
+  "name": "rec__21__big_milk__0_h2r_0",
+  "obj": "big_milk",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/big_milk.obj",
+  "direction": "H->R",
+  "T": 103,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/21/big_milk/0_h2r_0"
+ },
+ {
+  "name": "hold__3__sprite__0_h2r_0",
+  "obj": "sprite",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/sprite.obj",
+  "direction": "H->R",
+  "T": 139,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/sprite/0_h2r_0"
+ },
+ {
+  "name": "ddpm__3__sprite__0_h2r_0",
+  "obj": "sprite",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/sprite.obj",
+  "direction": "H->R",
+  "T": 139,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/sprite/0_h2r_0"
+ },
+ {
+  "name": "rec__3__sprite__0_h2r_0",
+  "obj": "sprite",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/sprite.obj",
+  "direction": "H->R",
+  "T": 139,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/sprite/0_h2r_0"
+ },
+ {
+  "name": "hold__3__cosmetics__1_h2r_0",
+  "obj": "cosmetics",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/cosmetics.obj",
+  "direction": "H->R",
+  "T": 122,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/cosmetics/1_h2r_0"
+ },
+ {
+  "name": "ddpm__3__cosmetics__1_h2r_0",
+  "obj": "cosmetics",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/cosmetics.obj",
+  "direction": "H->R",
+  "T": 122,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/cosmetics/1_h2r_0"
+ },
+ {
+  "name": "rec__3__cosmetics__1_h2r_0",
+  "obj": "cosmetics",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/cosmetics.obj",
+  "direction": "H->R",
+  "T": 122,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/cosmetics/1_h2r_0"
+ },
+ {
+  "name": "hold__17__laundry_detergent__0_h2r_0",
+  "obj": "laundry_detergent",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/laundry_detergent.obj",
+  "direction": "H->R",
+  "T": 100,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/17/laundry_detergent/0_h2r_0"
+ },
+ {
+  "name": "ddpm__17__laundry_detergent__0_h2r_0",
+  "obj": "laundry_detergent",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/laundry_detergent.obj",
+  "direction": "H->R",
+  "T": 100,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/17/laundry_detergent/0_h2r_0"
+ },
+ {
+  "name": "rec__17__laundry_detergent__0_h2r_0",
+  "obj": "laundry_detergent",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/laundry_detergent.obj",
+  "direction": "H->R",
+  "T": 100,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/17/laundry_detergent/0_h2r_0"
+ },
+ {
+  "name": "hold__3__drain_cleaner__1_h2r_0",
+  "obj": "drain_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/drain_cleaner.obj",
+  "direction": "H->R",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/drain_cleaner/1_h2r_0"
+ },
+ {
+  "name": "ddpm__3__drain_cleaner__1_h2r_0",
+  "obj": "drain_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/drain_cleaner.obj",
+  "direction": "H->R",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/drain_cleaner/1_h2r_0"
+ },
+ {
+  "name": "rec__3__drain_cleaner__1_h2r_0",
+  "obj": "drain_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/drain_cleaner.obj",
+  "direction": "H->R",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/drain_cleaner/1_h2r_0"
+ },
+ {
+  "name": "hold__21__non_fried_chips__0_h2r_0",
+  "obj": "non_fried_chips",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/non_fried_chips.obj",
+  "direction": "H->R",
+  "T": 86,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/21/non_fried_chips/0_h2r_0"
+ },
+ {
+  "name": "ddpm__21__non_fried_chips__0_h2r_0",
+  "obj": "non_fried_chips",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/non_fried_chips.obj",
+  "direction": "H->R",
+  "T": 86,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/21/non_fried_chips/0_h2r_0"
+ },
+ {
+  "name": "rec__21__non_fried_chips__0_h2r_0",
+  "obj": "non_fried_chips",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/non_fried_chips.obj",
+  "direction": "H->R",
+  "T": 86,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/21/non_fried_chips/0_h2r_0"
+ },
+ {
+  "name": "hold__3__multi_purpose_cleaner__0_r2h_0",
+  "obj": "multi_purpose_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/multi_purpose_cleaner.obj",
+  "direction": "R->H",
+  "T": 129,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/multi_purpose_cleaner/0_r2h_0"
+ },
+ {
+  "name": "ddpm__3__multi_purpose_cleaner__0_r2h_0",
+  "obj": "multi_purpose_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/multi_purpose_cleaner.obj",
+  "direction": "R->H",
+  "T": 129,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/multi_purpose_cleaner/0_r2h_0"
+ },
+ {
+  "name": "rec__3__multi_purpose_cleaner__0_r2h_0",
+  "obj": "multi_purpose_cleaner",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/multi_purpose_cleaner.obj",
+  "direction": "R->H",
+  "T": 129,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/multi_purpose_cleaner/0_r2h_0"
+ },
+ {
+  "name": "hold__6__oreo_medium__1_r2h_0",
+  "obj": "oreo_medium",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/oreo_medium.obj",
+  "direction": "R->H",
+  "T": 115,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/6/oreo_medium/1_r2h_0"
+ },
+ {
+  "name": "ddpm__6__oreo_medium__1_r2h_0",
+  "obj": "oreo_medium",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/oreo_medium.obj",
+  "direction": "R->H",
+  "T": 115,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/6/oreo_medium/1_r2h_0"
+ },
+ {
+  "name": "rec__6__oreo_medium__1_r2h_0",
+  "obj": "oreo_medium",
+  "mesh": "/scratch/kghasemz/PCGML/DexH2R/dataset/object_model/oreo_medium.obj",
+  "direction": "R->H",
+  "T": 115,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/6/oreo_medium/1_r2h_0"
+ },
+ {
+  "name": "hold__3__drain_cleaner_mirror__1_r2h_0",
+  "obj": "drain_cleaner_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/drain_cleaner_mirror.obj",
+  "direction": "R->H",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/drain_cleaner_mirror/1_r2h_0"
+ },
+ {
+  "name": "ddpm__3__drain_cleaner_mirror__1_r2h_0",
+  "obj": "drain_cleaner_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/drain_cleaner_mirror.obj",
+  "direction": "R->H",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/drain_cleaner_mirror/1_r2h_0"
+ },
+ {
+  "name": "rec__3__drain_cleaner_mirror__1_r2h_0",
+  "obj": "drain_cleaner_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/drain_cleaner_mirror.obj",
+  "direction": "R->H",
+  "T": 125,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/drain_cleaner_mirror/1_r2h_0"
+ },
+ {
+  "name": "hold__21__box_mirror__1_r2h_0",
+  "obj": "box_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/box_mirror.obj",
+  "direction": "R->H",
+  "T": 160,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/21/box_mirror/1_r2h_0"
+ },
+ {
+  "name": "ddpm__21__box_mirror__1_r2h_0",
+  "obj": "box_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/box_mirror.obj",
+  "direction": "R->H",
+  "T": 160,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/21/box_mirror/1_r2h_0"
+ },
+ {
+  "name": "rec__21__box_mirror__1_r2h_0",
+  "obj": "box_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/box_mirror.obj",
+  "direction": "R->H",
+  "T": 160,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/21/box_mirror/1_r2h_0"
+ },
+ {
+  "name": "hold__4__strawberry_yogurt_mirror__0_r2h_0",
+  "obj": "strawberry_yogurt_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/strawberry_yogurt_mirror.obj",
+  "direction": "R->H",
+  "T": 158,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/4/strawberry_yogurt_mirror/0_r2h_0"
+ },
+ {
+  "name": "ddpm__4__strawberry_yogurt_mirror__0_r2h_0",
+  "obj": "strawberry_yogurt_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/strawberry_yogurt_mirror.obj",
+  "direction": "R->H",
+  "T": 158,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/4/strawberry_yogurt_mirror/0_r2h_0"
+ },
+ {
+  "name": "rec__4__strawberry_yogurt_mirror__0_r2h_0",
+  "obj": "strawberry_yogurt_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/strawberry_yogurt_mirror.obj",
+  "direction": "R->H",
+  "T": 158,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/4/strawberry_yogurt_mirror/0_r2h_0"
+ },
+ {
+  "name": "hold__3__sprite_mirror__1_r2h_0",
+  "obj": "sprite_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/sprite_mirror.obj",
+  "direction": "R->H",
+  "T": 113,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3_hold/ev_gp/joint/3/sprite_mirror/1_r2h_0"
+ },
+ {
+  "name": "ddpm__3__sprite_mirror__1_r2h_0",
+  "obj": "sprite_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/sprite_mirror.obj",
+  "direction": "R->H",
+  "T": 113,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_gp/joint/3/sprite_mirror/1_r2h_0"
+ },
+ {
+  "name": "rec__3__sprite_mirror__1_r2h_0",
+  "obj": "sprite_mirror",
+  "mesh": "/scratch/kghasemz/PCGML/data/role_swap_v1/object_model/sprite_mirror.obj",
+  "direction": "R->H",
+  "T": 113,
+  "src": "/scratch/kghasemz/PCGML/runs/cond12_v3/ev_plain/gt/3/sprite_mirror/1_r2h_0"
+ }
+]

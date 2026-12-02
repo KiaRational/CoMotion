@@ -1,0 +1,16 @@
+{
+ "clip": "ddpm__3__cosmetics__1_h2r_0",
+ "direction": "H->R",
+ "T": 122,
+ "t_free": 0,
+ "robot_only_frames": 36,
+ "robot_phase_max_err_cm": 2.596000573289484,
+ "final_pos_err_cm": 1.7204226238581093,
+ "final_rot_err_deg": 21.752327981547815,
+ "after_hold_pos_err_cm": 1.724003579141907,
+ "max_pos_err_cm": 7.203554691527486,
+ "mean_pos_err_cm": 0.9420716273853288,
+ "dropped": 0,
+ "first_drop_frame": -1,
+ "success": 1
+}
