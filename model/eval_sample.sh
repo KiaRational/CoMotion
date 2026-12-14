@@ -15,12 +15,13 @@
 module --force purge; module load StdEnv/2023 python/3.12.4
 source $SCRATCH/venvs/dexviz/bin/activate
 DATA=$P/data/handover_v3; N=${N:-64}; K=${K:-4}; SPLIT=${SPLIT:-test}
-RUNS=(${RUNS:-cond12_v3 cond12_fm_v3}); SETUPS=(plain proj guide gp)
-i=${SLURM_ARRAY_TASK_ID:-0}; RUN=${RUNS[$((i / 4))]}; S=${SETUPS[$((i % 4))]}
+RUNS=(${RUNS:-cond12_v3 cond12_fm_v3}); SETUPS=(${SETUPS:-plain proj guide gp}); NS=${#SETUPS[@]}
+i=${SLURM_ARRAY_TASK_ID:-0}; RUN=${RUNS[$((i / NS))]}; S=${SETUPS[$((i % NS))]}
 G="--guide 1 --guide_lr 1.0 --guide_iters 3"
-case $S in plain) A="";; proj) A="--project 4";; guide) A="$G";; gp) A="$G --project 4";; esac
+case $S in plain) A="";; proj) A="--project 4";; guide) A="$G";; gp) A="$G --project 4";;
+  gpr) A="$G --project 4 --hand_only 1 --w_rest ${W_REST:-1.0}";; esac   # gpr: hand-only contacts + object rest (no magnet)
 O=$P/runs/$RUN/ev_$S; rm -rf $O; echo "== $RUN $S $A"; date
-C="python -u $CM/model/sample.py --ckpt $P/runs/$RUN/last.pt --data $DATA --split $SPLIT --out $O --n $N $A"
+C="python -u $CM/model/sample.py --ckpt $P/runs/$RUN/${CKPT:-last.pt} --data $DATA --split $SPLIT --out $O --n $N $A"
 $C --modes joint --k $K --batch 8 2>&1 | grep -vE "guide \{|windows$" ; date
 M=robot,human; [ $i = 0 ] && M=gt,robot,human
 $C --modes $M --k 1 --batch 32 2>&1 | grep -vE "guide \{|windows$"; date

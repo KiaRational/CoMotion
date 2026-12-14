@@ -1,0 +1,16 @@
+dx_rec_watering	sac=2743616	eval=2743617
+dx_gen_watering	sac=2743618	eval=2743619
+dx_rec_bottle	sac=2743620	eval=2743621
+dx_gen_bottle	sac=2743622	eval=2743623
+dx_rec_cube	sac=2743797	eval=2743798	(resubmitted: convex-cache race)
+dx_gen_cube	sac=2743626	eval=2743627
+phys=2743615	videos=2743799
+dx_rec_bottle	sac=2745700	eval=2745701	(fc_src_dx, NaN-guarded reward)
+dx_gen_bottle	sac=2745702	eval=2745703	(fc_src_dx, NaN-guarded reward)
+videos=2745704
+dx_rec_bottle	sac=2745831	eval=2745832	(fc_src_dx v2: terms + observations NaN-guarded)
+dx_gen_bottle	sac=2745835	eval=2745836	(fc_src_dx v2: terms + observations NaN-guarded)
+videos=2745837
+dx_rec_bottle	sac=2746058	eval=2746059	(fc_src_dx v3: terms/obs clamped)
+dx_gen_bottle	sac=2746060	eval=2746061	(fc_src_dx v3: terms/obs clamped)
+videos=2746062

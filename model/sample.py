@@ -33,6 +33,8 @@ p.add_argument("--proj_iters", type=int, default=30)
 p.add_argument("--guide", type=int, default=0, help="params rep: phase-aware interaction guidance on every step below --guide_start")
 p.add_argument("--guide_start", type=float, default=0.6); p.add_argument("--guide_iters", type=int, default=3)
 p.add_argument("--guide_lr", type=float, default=5e-3); p.add_argument("--guide_w", type=float, default=1e-2)
+p.add_argument("--hand_only", type=int, default=0, help="guidance / projection: contact terms move the hands, never the object")
+p.add_argument("--w_rest", type=float, default=0.0, help="guidance / projection: object at rest where no hand touches it")
 p.add_argument("--fm_steps", type=int, default=0, help="flow matching: override the number of sampling steps")
 p.add_argument("--indep", default="", help="human_ckpt,robot_ckpt,object_ckpt of the independent baseline (mode indep)")
 a = p.parse_args()
@@ -97,12 +99,13 @@ for mode in a.modes.split(","):
             proj = None
             if a.project:
                 mean_p = torch.tensor(ds.mean, device=dev)[cols]; std_p = torch.tensor(ds.std, device=dev)[cols]
-                proj = physics.make_projector(kin, sdf, B, mean_p, std_p, B["mask"], iters=a.proj_iters)
+                proj = physics.make_projector(kin, sdf, B, mean_p, std_p, B["mask"], iters=a.proj_iters, hand_only=bool(a.hand_only),
+                                              w_rest=a.w_rest)
             gd, glog = None, []
             if a.guide:
                 mean_p = torch.tensor(ds.mean, device=dev)[cols]; std_p = torch.tensor(ds.std, device=dev)[cols]
                 gd = physics.make_guide(kin, sdf, B, mean_p, std_p, B["mask"], start=a.guide_start, iters=a.guide_iters,
-                                        lr=a.guide_lr, w_phys=a.guide_w, log=glog)
+                                        lr=a.guide_lr, w_phys=a.guide_w, log=glog, hand_only=bool(a.hand_only), w_rest=a.w_rest)
             xs = diff.sample(net, B, x.shape, mask=B["mask"], known=x, known_mask=km, cfg=a.cfg, project=proj, n_project=a.project, xguide=gd)
             if glog:
                 print("  guide", {k: round(v, 2) for k, v in glog[0].items()}, "->", {k: round(v, 2) for k, v in glog[-1].items()}, flush=True)

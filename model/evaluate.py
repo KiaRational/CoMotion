@@ -185,6 +185,13 @@ def metrics(s, giver="h"):
         rel_ok = bool((~gc[t_both:] & rcv[t_both:]).any()) and bool(rcv[-1]) and not gc[-1]
     r.update(o_first=int(t_g >= 0 and t_r >= t_g), o_both=int(t_both >= 0), o_rel=int(rel_ok))
     r["order_ok"] = int(t_g >= 0 and t_r >= t_g and t_both >= 0 and rel_ok)
+    # pre-grasp "magnet" check: before the giver first touches the object (geometric contact), does the object move
+    # while the giver hand is close (5-50 mm) but not touching? and how far does it move in the 5 frames before contact?
+    gd = hmin if giver == "h" else rmin
+    pre = (np.arange(T) < t_g) & (np.arange(T) > 0)
+    near = pre & (gd >= a.contact_mm) & (gd < 50.0)
+    r["approach_v"] = float(v[near].mean()) if near.any() else np.nan
+    r["premove_mm"] = float(np.linalg.norm(op[t_g, :3, 3] - op[t_g - 5, :3, 3]) * 1000) if t_g >= 5 else np.nan
     r["success"] = int(r["order_ok"] and r["h_pen_p90"] <= a.pen_ok and r["r_pen_p90"] <= a.pen_ok
                        and r["float_pct"] <= a.float_ok and r["clear_frames"] == 0)
     return r, {"h": cmap(s["dH"], hc), "r": cmap(s["dR"], rc)}, r["ho_dist"]

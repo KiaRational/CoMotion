@@ -1,0 +1,2 @@
+dx_rec_bottle_sac /scratch/kghasemz/v2d/robot/hmd_dx_phys
+dx_gen_bottle_sac /scratch/kghasemz/v2d/robot/hmd_dx_phys

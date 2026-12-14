@@ -205,7 +205,7 @@ def physics_losses(kin, sdf, P, X0full, b, mask, w_t):
     return out, {"V": V, "J": J, "RS": RS, "RK": RK}
 
 
-def make_projector(kin, sdf, b, mean, std, mask, iters=30, lr=1e-2, w_phys=1e-2):
+def make_projector(kin, sdf, b, mean, std, mask, iters=30, lr=1e-2, w_phys=1e-2, hand_only=False, w_rest=0.0):
     """Physics projection of a normalised param-state estimate x0 (PhysDiff-style, but by optimisation instead of a
     simulator): minimise  w_phys * (penetration + holding-hand gap + human-robot clearance)  [mm^2]
     + ||x - x0||^2 (stay on the model's estimate). Contact uses the model's OWN predicted contact flags."""
@@ -220,10 +220,11 @@ def make_projector(kin, sdf, b, mean, std, mask, iters=30, lr=1e-2, w_phys=1e-2)
         for _ in range(iters):
             P = z * std + mean
             B, L = P.shape[:2]
+            Pc = obj_detached(P, lay) if hand_only else P
             V, J = kin.human(P, betas, side); RS, RK = kin.robot(P)
             hv = V[:, :, kin.hsub]
-            dH = sdf(oid, kin.to_obj(P, hv).reshape(B, -1, 3)).reshape(B, L, -1)
-            dR = sdf(oid, kin.to_obj(P, RS).reshape(B, -1, 3)).reshape(B, L, -1)
+            dH = sdf(oid, kin.to_obj(Pc, hv).reshape(B, -1, 3)).reshape(B, L, -1)
+            dR = sdf(oid, kin.to_obj(Pc, RS).reshape(B, -1, 3)).reshape(B, L, -1)
             c = (P[..., cs].detach() > 0.5).float()
             pen = (F.relu(-dH) * 1000).pow(2).topk(16, -1).values.mean(-1) + (F.relu(-dR) * 1000).pow(2).topk(16, -1).values.mean(-1)
             gap = F.relu(dH.min(-1).values * 1000 - 5.0).pow(2) * c[..., 0] + F.relu(dR.min(-1).values * 1000 - 5.0).pow(2) * c[..., 1]
@@ -232,6 +233,9 @@ def make_projector(kin, sdf, b, mean, std, mask, iters=30, lr=1e-2, w_phys=1e-2)
             if near.any():
                 dmin = torch.cdist(hv[near][:, ::2], RS[near][:, ::2]).min(-1).values * 1000
                 clear = clear.index_put((near.nonzero(as_tuple=True)), F.relu(5.0 - dmin).pow(2).mean(-1))
+            if w_rest > 0:
+                free = ((dH.min(-1).values > 0.005) & (dR.min(-1).values > 0.005)).float().detach()
+                clear = clear + w_rest * rest_cost(kin, P, free, m)
             phys = ((pen + gap + clear) * m).sum() / m.sum().clamp(min=1)
             close = (((z - x0) ** 2).sum(-1) * m).sum() / m.sum().clamp(min=1)
             loss = w_phys * phys + close
@@ -261,7 +265,76 @@ def grip_regions(kin, radius=0.015):
     return kin._grip
 
 
-def phase_cost(kin, sdf, P, b, mask, flags=None, touch_mm=5.0, slip_mm=1.0, move_mm=2.0, full=False):
+def finger_regions(kin, radius=0.015):
+    """Per-finger contact regions: 5 human pads (thumb..little, MANO vertex ids) and 5 robot fingers (surface-point ids)."""
+    if getattr(kin, "_fingers", None) is None:
+        vt = kin.mano["right"].v_template
+        d = torch.cdist(vt[TIPS_V], vt)
+        hum = [(d[i] < radius).nonzero()[:, 0] for i in range(5)]
+        idx, off = {}, 0
+        for n, v in kin.rsurf.items():
+            idx[n] = torch.arange(off, off + len(v), device=vt.device); off += len(v)
+        rob = [torch.cat([idx[f"rh_{f}{p}"] for p in ("distal", "middle") if f"rh_{f}{p}" in idx])
+               for f in ("th", "ff", "mf", "rf", "lf")]
+        kin._fingers = (hum, rob)
+    return kin._fingers
+
+
+def grasp_loss(kin, sdf, P, P0, b, flags, mask, w_t, touch_mm=5.0, cap_mm=20.0):
+    """Multi-finger grasp loss (training). While a hand holds the object (recorded flag), every finger that touches the
+    object in the recorded grasp (gap <= touch_mm) must touch it in the prediction too; a finger that is off the object
+    in the recording is only kept from being further off than there (floor = recorded gap). So the loss is zero for
+    any grasp at least as closed as the recorded one -- it does not pull towards the recorded finger placement, only
+    against a hand that holds with one point (flat palm, single fingertip). mm^2, per-gap capped at cap_mm.
+    P / P0: predicted / ground-truth de-normalised param states [B,L,D]; flags: [B,L,2] holding flags."""
+    hum, rob = finger_regions(kin)
+    B, L = P.shape[:2]
+    oid = b["obj_id"]
+
+    def gaps(Q):
+        V, _ = kin.human(Q, b["betas"], b["side"]); RS, _ = kin.robot(Q)
+        hi = torch.cat(hum); ri = torch.cat(rob)
+        sd = lambda pts: sdf(oid, kin.to_obj(Q, pts).reshape(B, -1, 3)).reshape(B, L, -1) * 1000  # noqa: E731
+        dH, dR = sd(V[:, :, hi]), sd(RS[:, :, ri])
+        split = lambda d, reg: torch.stack([s.min(-1).values for s in d.split([len(r) for r in reg], -1)], -1)  # noqa: E731
+        return split(dH, hum), split(dR, rob)                                         # [B,L,5] each, mm
+
+    gH, gR = gaps(P)
+    with torch.no_grad():
+        g0H, g0R = gaps(P0)
+    term = lambda g, g0: (F.relu(g - g0.clamp(min=touch_mm)).clamp(max=cap_mm) ** 2).mean(-1)  # noqa: E731
+    m = mask * w_t[:, None]
+    wH, wR = flags[..., 0] * m, flags[..., 1] * m
+    loss = (term(gH, g0H) * wH + term(gR, g0R) * wR).sum() / (wH.sum() + wR.sum()).clamp(min=1)
+    with torch.no_grad():  # monitor: fingers touching while holding (prediction / recorded)
+        nH = ((gH < touch_mm).float().sum(-1) * flags[..., 0] * mask).sum() / (flags[..., 0] * mask).sum().clamp(min=1)
+        n0 = ((g0H < touch_mm).float().sum(-1) * flags[..., 0] * mask).sum() / (flags[..., 0] * mask).sum().clamp(min=1)
+        nR = ((gR < touch_mm).float().sum(-1) * flags[..., 1] * mask).sum() / (flags[..., 1] * mask).sum().clamp(min=1)
+        r0 = ((g0R < touch_mm).float().sum(-1) * flags[..., 1] * mask).sum() / (flags[..., 1] * mask).sum().clamp(min=1)
+    return {"grasp": loss, "m_fingers_h": nH, "m_fingers_h_gt": n0, "m_fingers_r": nR, "m_fingers_r_gt": r0}
+
+
+def obj_detached(P, lay):
+    """P with the object pose cut from the graph: contact terms then move the hands, never the object"""
+    Pd = P.clone()
+    for k in ("o_pos", "o_rot"):
+        Pd[..., lay.s(k)] = P[..., lay.s(k)].detach()
+    return Pd
+
+
+def rest_cost(kin, P, free, mask, rot_mm=50.0):
+    """object at rest where no hand touches it (free [B,L] in frames t-1 and t): squared object displacement (mm) +
+    rotation change (rot6d difference x rot_mm, a lever arm in mm)"""
+    lay = kin.lay
+    o, r = P[..., lay.s("o_pos")], P[..., lay.s("o_rot")]
+    c = torch.zeros(P.shape[:2], device=P.device)
+    step = ((o[:, 1:] - o[:, :-1]).norm(dim=-1) * 1000) ** 2 + ((r[:, 1:] - r[:, :-1]).norm(dim=-1) * rot_mm) ** 2
+    c[:, 1:] = step * free[:, 1:] * free[:, :-1] * mask[:, 1:] * mask[:, :-1]
+    return c
+
+
+def phase_cost(kin, sdf, P, b, mask, flags=None, touch_mm=5.0, slip_mm=1.0, move_mm=2.0, full=False, hand_only=False,
+               w_rest=0.0):
     """Phase-aware interaction cost on a de-normalised param state P [B,L,D].
     The handover phase of every frame comes from contact flags (default: the model's OWN predicted flags in P):
     who holds the object (giver alone, both, receiver alone, nobody) decides which constraints apply.
@@ -271,6 +344,9 @@ def phase_cost(kin, sdf, P, b, mask, flags=None, touch_mm=5.0, slip_mm=1.0, move
       (slip of the contact points is only monitored: recorded fingertips slide ~3 mm/frame, so it is not a constraint)
       support  a moving object is touched by at least one hand (no floating)                 (nobody / transitions)
       clear    human and robot keep 5 mm apart where they are close                          (both-holding window)
+      hand_only  contact terms (pen, grip, support, clear) see the object pose detached: the hands move to the
+                 object, the object is never pulled towards a hand ("magnet")
+      rest       (w_rest > 0) the object does not move in frames where no hand is within touch_mm
     Returns (per-sample cost [B] in mm^2, dict of per-term means)."""
     lay = kin.lay
     B, L = P.shape[:2]
@@ -280,7 +356,8 @@ def phase_cost(kin, sdf, P, b, mask, flags=None, touch_mm=5.0, slip_mm=1.0, move
     V, J = kin.human(P, b["betas"], b["side"]); RS, RK = kin.robot(P)
     h_th, h_fi, r_th, r_fi = grip_regions(kin)
 
-    sd = lambda pts: sdf(oid, kin.to_obj(P, pts).reshape(B, -1, 3)).reshape(B, L, -1) * 1000  # noqa: E731  mm
+    Pc = obj_detached(P, lay) if hand_only else P
+    sd = lambda pts: sdf(oid, kin.to_obj(Pc, pts).reshape(B, -1, 3)).reshape(B, L, -1) * 1000  # noqa: E731  mm
     hs = torch.arange(V.shape[2], device=P.device) if full else kin.hsub   # full: all 778 MANO vertices
     n0, n1 = len(hs), len(hs) + len(h_th)
     dH = sd(V[:, :, torch.cat([hs, h_th, h_fi])]); dR = sd(RS)
@@ -315,13 +392,17 @@ def phase_cost(kin, sdf, P, b, mask, flags=None, touch_mm=5.0, slip_mm=1.0, move
         dmin = torch.cdist(hv[close][:, ::2], RS[close][:, ::2]).min(-1).values * 1000
         clear = clear.index_put(close.nonzero(as_tuple=True), F.relu(5.0 - dmin).pow(2).mean(-1))
     terms = {"pen": pen, "grip": grip, "support": support, "clear": clear}
+    if w_rest > 0:
+        free = ((dH.min(-1).values > touch_mm) & (dR.min(-1).values > touch_mm)).float().detach()
+        terms["rest"] = w_rest * rest_cost(kin, P, free, mask)
     per = {k: (v * mask).sum(1) / nm for k, v in terms.items()}
     cost = sum(per.values())
     per["slip_monitor"] = (slip * mask).sum(1) / nm   # NOT optimised: recorded fingertips slide ~3 mm/frame on the object
     return cost, {k: float(v.mean()) for k, v in per.items()}
 
 
-def make_guide(kin, sdf, b, mean, std, mask, start=0.6, iters=3, lr=0.5, w_phys=None, max_step=0.05, log=None):
+def make_guide(kin, sdf, b, mean, std, mask, start=0.6, iters=3, lr=0.5, w_phys=None, max_step=0.05, log=None,
+               hand_only=False, w_rest=0.0):
     """Phase-aware interaction guidance: called on the denoised estimate x0 (normalised) at EVERY step whose noise
     level s = t / T (DDPM) or tau (flow matching) is below `start`: `iters`
     minimum-norm steps that remove a fraction a(s) of the violation, a ramping from 0 at s = start to lr at s = 0
@@ -334,7 +415,7 @@ def make_guide(kin, sdf, b, mean, std, mask, start=0.6, iters=3, lr=0.5, w_phys=
         z = x0.clone()
         for _ in range(iters):
             z.requires_grad_(True)
-            cost, info = phase_cost(kin, sdf, z * std + mean, b, mask, full=True)
+            cost, info = phase_cost(kin, sdf, z * std + mean, b, mask, full=True, hand_only=hand_only, w_rest=w_rest)
             g = torch.autograd.grad(cost.sum(), z)[0]     # samples are independent -> per-sample gradients
             with torch.no_grad():
                 # minimum-norm (Gauss-Newton / Polyak) step towards cost = 0: only coordinates that reduce the

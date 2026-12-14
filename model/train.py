@@ -16,7 +16,7 @@ Loss (only on generated parts, padding excluded):
 Keeps best.pt (EMA, lowest validation x0 loss) besides last.pt. Resumable.
 usage: python train.py --data <data_dir> --out <run_dir> [--arch unet|transformer] [--rep params|full] ...
 """
-import argparse, copy, json, sys, time
+import argparse, copy, json, math, sys, time
 from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
@@ -47,6 +47,11 @@ p.add_argument("--w_con", type=float, default=2e-3, help="params rep: holding ha
 p.add_argument("--w_clear", type=float, default=1e-3, help="params rep: human-robot clearance (mm^2)")
 p.add_argument("--w_hold", type=float, default=0.0, help="in-hand rigidity: object pose in the holding hand frame must not change (deg + cm)")
 p.add_argument("--w_rest", type=float, default=0.0, help="object must stay still while nobody holds it (cm + deg/10)")
+p.add_argument("--w_grasp", type=float, default=0.0, help="multi-finger grasp: fingers touching in the recorded grasp must touch (mm^2, floor = recorded gap)")
+p.add_argument("--sel_w", type=float, default=0.0, help="best.pt = min EMA val x0 + sel_w * (contact + grasp): select on grasp quality on unseen windows too")
+p.add_argument("--ema_every", type=int, default=0, help="also save ema_<step>.pt every N steps")
+p.add_argument("--aug_yaw", type=float, default=0.0, help="training augmentation: rotate the whole scene about the up axis (z) by U(-a,a) deg")
+p.add_argument("--aug_trans", type=float, default=0.0, help="training augmentation: shift the whole scene by U(-a,a) m in x,y (z: a/2)")
 p.add_argument("--init", default="", help="fine-tune: start from this checkpoint (model + ema weights; fresh optimiser, step 0)")
 p.add_argument("--phys_t", type=float, default=0.5, help="physics weight ramps from 1 at t=0 to 0 at t=phys_t*T")
 p.add_argument("--p_uncond", type=float, default=0.1)
@@ -103,11 +108,42 @@ json.dump({**vars(a), "D": lay.D, "params_M": sum(x.numel() for x in model.param
 print(f"{a.arch} ({a.rep}, D={lay.D}): {sum(x.numel() for x in model.parameters()) / 1e6:.1f} M params | "
       f"train {len(tr)} windows | val {len(va)}", flush=True)
 W = {"x0": 1.0, "vel": a.w_vel, "rig": a.w_rig, "dm": a.w_dm, "geo": a.w_geo, "dist": a.w_dist, "pen": a.w_pen,
-     "contact": a.w_con, "clear": a.w_clear, "hold_rot": a.w_hold, "hold_pos": a.w_hold, "rest": a.w_rest}
+     "contact": a.w_con, "clear": a.w_clear, "hold_rot": a.w_hold, "hold_pos": a.w_hold, "rest": a.w_rest, "grasp": a.w_grasp}
 
 
 def to_dev(b):
     return {k: (v.to(dev, non_blocking=True) if torch.is_tensor(v) else v) for k, v in b.items()}
+
+
+FL = full_lay.L
+POS3 = [k for k in ("h_root", "r_pos", "o_pos")]          # 3-D positions
+POSN = [k for k in ("h_joints", "r_kp")]                   # stacks of 3-D points (ground-truth geometry)
+ROT6 = [k for k in ("h_rot", "r_rot", "o_rot")]            # rot6d = [col1, col2] of world rotations
+
+
+def augment(b):
+    """Rigid scene augmentation (training only): yaw about z through the object's start position + a shift, applied to
+    human, robot and object together. Interaction (relative poses, contacts, distances) is unchanged; gravity stays z.
+    Local quantities (finger pose, robot joints, contact flags, object-frame features) are unaffected; the h_sd / r_sd
+    features are used only through their norm. Padded frames are left untouched."""
+    x = b["x"] * std_f + mean_f
+    B, dv = len(x), x.device
+    th = (torch.rand(B, device=dv) * 2 - 1) * math.radians(a.aug_yaw)
+    c, s_ = torch.cos(th), torch.sin(th); z, o = torch.zeros_like(th), torch.ones_like(th)
+    Rz = torch.stack([c, -s_, z, s_, c, z, z, z, o], -1).reshape(B, 1, 3, 3)
+    t = (torch.rand(B, 1, 3, device=dv) * 2 - 1) * a.aug_trans * torch.tensor([1.0, 1.0, 0.5], device=dv)
+    ctr = x[:, :1, FL["o_pos"][0]:FL["o_pos"][1]]
+    y = x.clone()
+    rot = lambda v: torch.einsum("blij,blnj->blni", Rz, v)  # noqa: E731
+    for k in POS3 + POSN:
+        i0, i1 = FL[k]
+        p = x[..., i0:i1].reshape(B, x.shape[1], -1, 3)
+        y[..., i0:i1] = (rot(p - ctr[:, :, None]) + ctr[:, :, None] + t[:, :, None]).reshape(B, x.shape[1], -1)
+    for k in ROT6:
+        i0, i1 = FL[k]
+        y[..., i0:i1] = rot(x[..., i0:i1].reshape(B, x.shape[1], 2, 3)).reshape(B, x.shape[1], 6)
+    y = torch.where(b["mask"][..., None] > 0, y, x)
+    return {**b, "x": (y - mean_f) / std_f}
 
 
 def losses(net, b, drop):
@@ -141,6 +177,8 @@ def losses(net, b, drop):
             # holding flags: recorded OR the model's own (so contacts it invents are constrained too)
             cflag = torch.maximum(x0d[..., c_idx], (xd[..., c_idx].detach() > 0.5).float())
             L.update(hold_losses(xd, cflag, m, lay, w_t))
+        if a.w_grasp:
+            L.update(physics.grasp_loss(kin, sdf, xd, x0d, b, x0d[..., c_idx], m, w_t))
     else:
         L["dm"] = distance_map_loss(xd, x0d, m, lay)
     return L
@@ -170,6 +208,8 @@ model.train()
 while step < a.steps:
     for b in dl:
         b = to_dev(b)
+        if a.aug_yaw or a.aug_trans:
+            b = augment(b)
         drop = torch.rand(len(b["x"]), device=dev) < a.p_uncond
         L = losses(model, b, drop)
         loss = sum(W[n] * v for n, v in L.items() if n in W)
@@ -191,8 +231,12 @@ while step < a.steps:
                 v, ve = validate(model), validate(ema)
                 rec.update({f"val_{n}": round(x, 5) for n, x in v.items()})
                 rec.update({f"ema_val_{n}": round(x, 5) for n, x in ve.items()})
-                if ve["x0"] < best:
-                    best = ve["x0"]
+                score = ve["x0"] + a.sel_w * (ve.get("contact", 0.0) + ve.get("grasp", 0.0))
+                rec["sel_score"] = round(score, 5)
+                if a.ema_every and step % a.ema_every == 0:
+                    torch.save({"ema": ema.state_dict(), "step": step, "args": vars(a), "val": ve}, out / f"ema_{step}.pt")
+                if score < best:
+                    best = score
                     torch.save({"ema": ema.state_dict(), "step": step, "args": vars(a), "val": ve}, out / "best.pt")
                     rec["best"] = True
             log.write(json.dumps(rec) + "\n"); log.flush(); print(rec, flush=True)
